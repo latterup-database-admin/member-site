@@ -18,6 +18,7 @@ import {
   loadDashboardData,
   previewDashboardData,
 } from "../data/dashboard";
+import EnrollmentCard from "../components/dashboard/EnrollmentCard";
 
 const quickLinks = [
   {
@@ -196,54 +197,23 @@ export default function DashboardPage() {
         </div>
 
         <aside className="space-y-6">
-          <div className="rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-junior">
-                  Annual Profile Review
-                </p>
-
-                <p className="mt-2 text-lg font-extrabold text-brand-navy">
-                  {data?.annualReview?.complete ? "Complete" : "Action needed"}
-                </p>
-              </div>
-
-              <CalendarDays className="text-brand-sky" />
-            </div>
-
-            <p className="mt-2 text-sm text-brand-taupe">
-              {data?.annualReview?.complete
-                ? `Your family review is complete for ${data?.membership?.schoolYear ?? "this school year"}.`
-                : data?.annualReview?.profilesNeedingReview > 0
-                  ? `${data.annualReview.profilesNeedingReview} ${
-                      data.annualReview.profilesNeedingReview === 1
-                        ? "profile needs"
-                        : "profiles need"
-                    } review.`
-                  : "Your family information still needs review."}
-            </p>
+          <div>
+            <EnrollmentCard householdId={data?.household?.id} />
 
             {data?.annualReview?.missingDobCount > 0 && (
-              <p className="mt-2 text-sm font-bold text-brand-junior">
+              <p className="mt-2 px-1 text-sm font-bold text-brand-junior">
                 {data.annualReview.missingDobCount}{" "}
                 {data.annualReview.missingDobCount === 1
                   ? "student is"
                   : "students are"}{" "}
-                missing a birth date.
+                missing a birth date.{" "}
+                <Link to="/annual-profile-review" className="underline">
+                  Update family information
+                </Link>
               </p>
             )}
-
-            <Link
-              to="/annual-profile-review"
-              className="focus-ring mt-4 inline-flex items-center gap-2 text-sm font-extrabold text-brand-navy hover:text-brand-junior"
-            >
-              {data?.annualReview?.complete
-                ? "View family profile"
-                : "Review family information"}
-
-              <ArrowRight size={15} />
-            </Link>
           </div>
+
           <div className="rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm">
             <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-gold">
               Account balance

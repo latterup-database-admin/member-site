@@ -420,6 +420,272 @@ function StudentEditor({ child, onSaved, schoolYearId, enrollmentOpen }) {
   );
 }
 
+function AddFamilyMemberSection({ householdId, enrollmentOpen }) {
+  const [requests, setRequests] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ relationship: "child" });
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState(null);
+
+  const loadRequests = useCallback(async () => {
+    const { data } = await supabase.rpc("get_my_household_member_requests", {
+      p_household_id: householdId,
+    });
+    setRequests((data ?? []).filter((r) => r.status !== "approved"));
+  }, [householdId]);
+
+  useEffect(() => {
+    if (householdId) loadRequests();
+  }, [householdId, loadRequests]);
+
+  const set = (key) => (event) =>
+    setForm((f) => ({ ...f, [key]: event.target.value }));
+  const isChild = form.relationship === "child";
+  const ready =
+    (form.first_name ?? "").trim() &&
+    (form.last_name ?? "").trim() &&
+    (!isChild || form.birth_date);
+
+  async function addMember(event) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    const { data, error } = await supabase.rpc("add_my_household_member", {
+      p_household_id: householdId,
+      p_relationship: form.relationship,
+      p_first_name: form.first_name,
+      p_last_name: form.last_name,
+      p_preferred_name: form.preferred_name || null,
+      p_birth_date: isChild ? form.birth_date : null,
+      p_personal_email: isChild ? null : form.personal_email || null,
+      p_birthday_month:
+        isChild || !form.birthday_month ? null : Number(form.birthday_month),
+      p_birthday_day:
+        isChild || !form.birthday_day ? null : Number(form.birthday_day),
+    });
+    if (error) {
+      setMessage({ type: "error", text: error.message });
+    } else {
+      setMessage({
+        type: "success",
+        text: `${form.first_name} was added and is waiting for admin review. Suggested Latter UP email: ${data.requested_google_email}`,
+      });
+      setForm({ relationship: form.relationship });
+      setOpen(false);
+      await loadRequests();
+    }
+    setSaving(false);
+  }
+
+  if (!enrollmentOpen && requests.length === 0) return null;
+
+  return (
+    <SectionCard
+      title="Add a Family Member"
+      description="Add a parent/guardian or child who isn't listed yet. New family members are reviewed by an admin before they become active, and each receives a Latter UP Google account."
+    >
+      {requests.length > 0 && (
+        <ul className="mb-5 divide-y divide-brand-sand/30 rounded-lg border border-brand-sand/40">
+          {requests.map((r) => (
+            <li
+              key={r.id}
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+            >
+              <span>
+                <span className="font-bold text-brand-navy">{r.name}</span>
+                <span className="text-brand-taupe">
+                  {" "}
+                  ·{" "}
+                  {r.relationship === "child"
+                    ? formatMemberType(r.member_type)
+                    : "Parent/guardian"}{" "}
+                  · {r.requested_google_email}
+                </span>
+              </span>
+              <span className="text-xs font-bold text-brand-taupe">
+                {r.status === "pending"
+                  ? "Waiting for admin review"
+                  : r.status === "approved"
+                    ? "Approved"
+                    : "Not approved"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {enrollmentOpen && !open && (
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setOpen(true)}
+        >
+          + Add Family Member
+        </button>
+      )}
+
+      {enrollmentOpen && open && (
+        <form onSubmit={addMember} className="space-y-4">
+          <fieldset>
+            <legend className="text-sm font-bold text-brand-navy">
+              This person is a
+            </legend>
+            <div className="mt-2 flex gap-6">
+              {[
+                ["child", "Child"],
+                ["parent_guardian", "Parent or guardian"],
+              ].map(([value, label]) => (
+                <label
+                  key={value}
+                  className="flex cursor-pointer items-center gap-2 text-sm text-brand-navy"
+                >
+                  <input
+                    type="radio"
+                    name="relationship"
+                    checked={form.relationship === value}
+                    onChange={() =>
+                      setForm((f) => ({ ...f, relationship: value }))
+                    }
+                    className="h-4 w-4 accent-brand-navy"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="First name">
+              <input
+                className={inputClass}
+                value={form.first_name ?? ""}
+                onChange={set("first_name")}
+                required
+              />
+            </Field>
+            <Field label="Last name">
+              <input
+                className={inputClass}
+                value={form.last_name ?? ""}
+                onChange={set("last_name")}
+                required
+              />
+            </Field>
+            <Field label="Preferred name" helpText="Optional">
+              <input
+                className={inputClass}
+                value={form.preferred_name ?? ""}
+                onChange={set("preferred_name")}
+              />
+            </Field>
+            {isChild ? (
+              <Field
+                label="Birth date"
+                helpText="Junior or Youth is set automatically from the birth date."
+              >
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={form.birth_date ?? ""}
+                  onChange={set("birth_date")}
+                  required
+                />
+              </Field>
+            ) : (
+              <>
+                <Field
+                  label="Personal email"
+                  helpText="Optional. They'll also receive a Latter UP email."
+                >
+                  <input
+                    type="email"
+                    className={inputClass}
+                    value={form.personal_email ?? ""}
+                    onChange={set("personal_email")}
+                  />
+                </Field>
+                <Field
+                  label="Birthday month"
+                  helpText="Optional; year is not collected"
+                >
+                  <select
+                    className={inputClass}
+                    value={form.birthday_month ?? ""}
+                    onChange={set("birthday_month")}
+                  >
+                    <option value="">Month</option>
+                    {[
+                      "January",
+                      "February",
+                      "March",
+                      "April",
+                      "May",
+                      "June",
+                      "July",
+                      "August",
+                      "September",
+                      "October",
+                      "November",
+                      "December",
+                    ].map((m, i) => (
+                      <option key={m} value={i + 1}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Birthday day">
+                  <input
+                    type="number"
+                    min="1"
+                    max="31"
+                    className={inputClass}
+                    value={form.birthday_day ?? ""}
+                    onChange={set("birthday_day")}
+                    placeholder="Day"
+                  />
+                </Field>
+              </>
+            )}
+          </div>
+
+          <p className="text-xs text-brand-taupe">
+            {isChild
+              ? "Children use their Latter UP email (firstnamelastname@latterup.org)."
+              : "Parents and guardians can manage the household once approved."}
+          </p>
+
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={!ready || saving}
+            >
+              {saving ? "Adding…" : "Add Family Member"}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={saving}
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {message && (
+        <p
+          className={`mt-4 text-sm font-semibold ${message.type === "error" ? "text-red-700" : "text-emerald-700"}`}
+        >
+          {message.text}
+        </p>
+      )}
+    </SectionCard>
+  );
+}
+
 export default function AnnualProfileReviewPage() {
   const { isDevPreview } = useAuth();
   const [searchParams] = useSearchParams();
@@ -1075,6 +1341,11 @@ export default function AnnualProfileReviewPage() {
         )}
       </SectionCard>
 
+      <AddFamilyMemberSection
+        householdId={household.id}
+        enrollmentOpen={enrollmentOpen}
+      />
+
       <SectionCard
         title="Review & Submit"
         description={
@@ -1183,7 +1454,6 @@ export default function AnnualProfileReviewPage() {
             {submitMessage.text}
           </div>
         ) : null}
-
       </SectionCard>
     </div>
   );

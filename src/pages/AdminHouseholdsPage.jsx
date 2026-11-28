@@ -29,7 +29,9 @@ export function StatusPill({ value }) {
         ? "bg-brand-gold/15 text-brand-navy"
         : "bg-brand-sand/20 text-brand-taupe";
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-bold capitalize ${tone}`}>
+    <span
+      className={`rounded-full px-2 py-0.5 text-xs font-bold capitalize ${tone}`}
+    >
       {value.replaceAll("_", " ")}
     </span>
   );
@@ -54,9 +56,9 @@ export default function AdminHouseholdsPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("active");
   const [selectedId, setSelectedId] = useState(null);
-    const [years, setYears] = useState([]);
+  const [years, setYears] = useState([]);
 
-   useEffect(() => {
+  useEffect(() => {
     Promise.all([loadAdminHouseholds(), loadAdminSchoolYearOptions()])
       .then(([list, yearList]) => {
         setHouseholds(list);
@@ -68,7 +70,8 @@ export default function AdminHouseholdsPage() {
 
   const currentYear = years.find((y) => y.is_current);
   const enrollmentYear = years.find((y) => y.is_enrollment_year) ?? currentYear;
-  const showEnrollmentColumn = enrollmentYear && enrollmentYear.id !== currentYear?.id;
+  const showEnrollmentColumn =
+    enrollmentYear && enrollmentYear.id !== currentYear?.id;
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -86,18 +89,29 @@ export default function AdminHouseholdsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/admin" className="text-sm font-semibold text-brand-navy underline">
+        <Link
+          to="/admin"
+          className="text-sm font-semibold text-brand-navy underline"
+        >
           ← Back to Admin
         </Link>
         <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-brand-junior">
           Members &amp; Families
         </p>
-        <h1 className="brand-title mt-2 text-3xl text-brand-navy">Households</h1>
-        <Link
+        <h1 className="brand-title mt-2 text-3xl text-brand-navy">
+          Households
+        </h1>
+        {/* <Link
           to="/admin/membership-enrollment"
           className="mt-2 inline-block text-sm font-semibold text-brand-navy underline"
         >
           Membership Enrollment Status →
+        </Link> */}
+        <Link
+          to="/admin/member-requests"
+          className="mt-2 inline-block text-sm font-semibold text-brand-navy underline"
+        >
+          New Family Members →
         </Link>
       </div>
 
@@ -141,7 +155,7 @@ export default function AdminHouseholdsPage() {
         <div className="overflow-x-auto rounded-2xl border border-brand-sand/45 bg-white shadow-sm">
           <table className="min-w-full text-left text-sm">
             <thead className="border-b border-brand-sand/40 text-xs uppercase tracking-wide text-brand-taupe">
-                           <tr>
+              <tr>
                 <th className="px-4 py-3">Family</th>
                 <th className="px-4 py-3">Managers</th>
                 <ColumnHeading
@@ -168,7 +182,10 @@ export default function AdminHouseholdsPage() {
             <tbody className="divide-y divide-brand-sand/25 text-brand-navy">
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={showEnrollmentColumn ? 6 : 5} className="px-4 py-6 text-center text-brand-taupe">
+                  <td
+                    colSpan={showEnrollmentColumn ? 6 : 5}
+                    className="px-4 py-6 text-center text-brand-taupe"
+                  >
                     No households match.
                   </td>
                 </tr>
@@ -195,18 +212,26 @@ export default function AdminHouseholdsPage() {
                         {h.rejoin_eligibility === "blocked" && " · DNR"}
                       </p>
                     </td>
-                    <td className="px-4 py-3 text-brand-taupe">{h.managers || "—"}</td>
-                    <td className="px-4 py-3"><StatusPill value={h.status} /></td>
+                    <td className="px-4 py-3 text-brand-taupe">
+                      {h.managers || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill value={h.status} />
+                    </td>
                     <td className="px-4 py-3 text-center">
                       {h.active_people} / {h.total_people}
                     </td>
-                    <td className="px-4 py-3"><StatusPill value={h.current_membership} /></td>
-                                        {showEnrollmentColumn && (
+                    <td className="px-4 py-3">
+                      <StatusPill value={h.current_membership} />
+                    </td>
+                    {showEnrollmentColumn && (
                       <td className="px-4 py-3">
                         {h.enrollment_membership ? (
                           <StatusPill value={h.enrollment_membership} />
                         ) : h.status === "active" ? (
-                          <span className="text-xs font-semibold text-brand-taupe">Not started</span>
+                          <span className="text-xs font-semibold text-brand-taupe">
+                            Not started
+                          </span>
                         ) : (
                           <span className="text-xs text-brand-taupe">—</span>
                         )}
@@ -221,7 +246,10 @@ export default function AdminHouseholdsPage() {
       )}
 
       {selectedId && (
-        <HouseholdPanel householdId={selectedId} onClose={() => setSelectedId(null)} />
+        <HouseholdPanel
+          householdId={selectedId}
+          onClose={() => setSelectedId(null)}
+        />
       )}
     </div>
   );
@@ -261,7 +289,10 @@ export function HouseholdPanel({ householdId, onClose }) {
   const h = detail?.household;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-brand-navy/30" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-brand-navy/30"
+      onClick={onClose}
+    >
       <aside
         role="dialog"
         aria-modal="true"
@@ -282,12 +313,21 @@ export function HouseholdPanel({ householdId, onClose }) {
               </p>
             )}
           </div>
-          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close">
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn-icon"
+            aria-label="Close"
+          >
             <X size={16} />
           </button>
         </div>
 
-        {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-4 text-sm text-red-700">
+            {error}
+          </p>
+        )}
 
         {h && (
           <div className="mt-6 space-y-6">
@@ -304,7 +344,9 @@ export function HouseholdPanel({ householdId, onClose }) {
                 {detail.members.map((m) => (
                   <li key={m.person_id} className="py-2 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-brand-navy">{m.name}</span>
+                      <span className="font-semibold text-brand-navy">
+                        {m.name}
+                      </span>
                       <StatusPill value={m.status} />
                     </div>
                     <p className="mt-0.5 text-xs text-brand-taupe">
@@ -329,14 +371,23 @@ export function HouseholdPanel({ householdId, onClose }) {
             <section>
               <h3 className="font-extrabold text-brand-navy">Memberships</h3>
               {detail.memberships.length === 0 ? (
-                <p className="mt-2 text-sm text-brand-taupe">No membership years recorded.</p>
+                <p className="mt-2 text-sm text-brand-taupe">
+                  No membership years recorded.
+                </p>
               ) : (
                 <ul className="mt-2 space-y-1 text-sm">
                   {detail.memberships.map((ms) => (
-                    <li key={ms.school_year} className="flex flex-wrap items-center gap-2">
-                      <span className="w-24 font-semibold text-brand-navy">{ms.school_year}</span>
+                    <li
+                      key={ms.school_year}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <span className="w-24 font-semibold text-brand-navy">
+                        {ms.school_year}
+                      </span>
                       <StatusPill value={ms.status} />
-                      <span className="text-xs text-brand-taupe">dues {ms.dues_status}</span>
+                      <span className="text-xs text-brand-taupe">
+                        dues {ms.dues_status}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -346,7 +397,9 @@ export function HouseholdPanel({ householdId, onClose }) {
             <section>
               <h3 className="font-extrabold text-brand-navy">Contributions</h3>
               {contributionsByYear.length === 0 ? (
-                <p className="mt-2 text-sm text-brand-taupe">No contributions recorded.</p>
+                <p className="mt-2 text-sm text-brand-taupe">
+                  No contributions recorded.
+                </p>
               ) : (
                 contributionsByYear.map(([year, items]) => (
                   <div key={year} className="mt-3">
@@ -358,7 +411,11 @@ export function HouseholdPanel({ householdId, onClose }) {
                         <li key={`${c.title}-${i}`} className="py-2 text-sm">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-semibold text-brand-navy">
-                              {c.code && <span className="text-brand-taupe">{c.code} · </span>}
+                              {c.code && (
+                                <span className="text-brand-taupe">
+                                  {c.code} ·{" "}
+                                </span>
+                              )}
                               {c.title}
                             </span>
                             <StatusPill value={c.status} />
@@ -367,7 +424,8 @@ export function HouseholdPanel({ householdId, onClose }) {
                             {[
                               c.contribution_type,
                               c.person,
-                              c.coverage?.length > 0 && c.coverage.join(", ").replaceAll("_", " "),
+                              c.coverage?.length > 0 &&
+                                c.coverage.join(", ").replaceAll("_", " "),
                             ]
                               .filter(Boolean)
                               .join(" · ")}

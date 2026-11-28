@@ -8,20 +8,27 @@ import {
   loadAdminMembershipEnrollmentStatus,
   recordAnnualMeeting,
 } from "../data/adminMembershipEnrollment";
+import EnrollmentAdminNav from "../components/admin/EnrollmentAdminNav";
 
 const PROGRESS = {
-  not_started: { label: "Not started", tone: "bg-brand-sand/20 text-brand-taupe" },
-  in_progress: { label: "In progress", tone: "bg-brand-gold/15 text-brand-navy" },
+  not_started: {
+    label: "Not started",
+    tone: "bg-brand-sand/20 text-brand-taupe",
+  },
+  in_progress: {
+    label: "In progress",
+    tone: "bg-brand-gold/15 text-brand-navy",
+  },
   complete: { label: "Complete", tone: "bg-emerald-50 text-emerald-700" },
   inactive: { label: "Inactive", tone: "bg-brand-sand/20 text-brand-taupe" },
 };
 
 const REQUIREMENTS = [
+  ["meeting", "Annual meeting", (h) => h.meeting_complete],
+  ["contribution", "Contribution", (h) => h.contribution_approved],
   ["profile", "Profile review", (h) => h.profile_complete],
   ["agreements", "Agreements", (h) => h.agreements_complete],
-  ["meeting", "Annual meeting", (h) => h.meeting_complete],
   ["feedback", "Feedback", (h) => h.feedback_complete],
-  ["contribution", "Contribution", (h) => h.contribution_approved],
   ["dues", "Dues", (h) => h.dues_satisfied],
 ];
 
@@ -33,9 +40,17 @@ const MEETING_METHODS = [
 
 function Done({ value, label }) {
   return value ? (
-    <Check size={16} className="text-emerald-700" aria-label={`${label}: complete`} />
+    <Check
+      size={16}
+      className="text-emerald-700"
+      aria-label={`${label}: complete`}
+    />
   ) : (
-    <Minus size={16} className="text-brand-sand" aria-label={`${label}: not complete`} />
+    <Minus
+      size={16}
+      className="text-brand-sand"
+      aria-label={`${label}: not complete`}
+    />
   );
 }
 
@@ -70,7 +85,9 @@ export default function AdminMembershipEnrollmentPage() {
       .then((list) => {
         setYears(list);
         const preferred =
-          list.find((y) => y.is_enrollment_year) ?? list.find((y) => y.is_current) ?? list[0];
+          list.find((y) => y.is_enrollment_year) ??
+          list.find((y) => y.is_current) ??
+          list[0];
         if (preferred) setYearId(preferred.id);
         else setLoading(false);
       })
@@ -95,7 +112,10 @@ export default function AdminMembershipEnrollmentPage() {
   }, [yearId, reloadKey]);
 
   const households = useMemo(() => data?.households ?? [], [data]);
-  const current = useMemo(() => households.filter((h) => h.progress !== "inactive"), [households]);
+  const current = useMemo(
+    () => households.filter((h) => h.progress !== "inactive"),
+    [households],
+  );
 
   const progressCounts = useMemo(() => {
     const counts = { not_started: 0, in_progress: 0, complete: 0, inactive: 0 };
@@ -107,8 +127,10 @@ export default function AdminMembershipEnrollmentPage() {
     const needle = search.trim().toLowerCase();
     const requirement = REQUIREMENTS.find(([key]) => key === missing);
     return households.filter((h) => {
-      if (progressFilter !== "all" && h.progress !== progressFilter) return false;
-      if (requirement && (h.progress === "inactive" || requirement[2](h))) return false;
+      if (progressFilter !== "all" && h.progress !== progressFilter)
+        return false;
+      if (requirement && (h.progress === "inactive" || requirement[2](h)))
+        return false;
       if (missing === "feedback" && !h.feedback_required) return false;
       if (!needle) return true;
       return [h.family_name, h.legacy_family_id, h.managers]
@@ -139,22 +161,29 @@ export default function AdminMembershipEnrollmentPage() {
     }
   }
 
-  const feedbackRequiredCount = current.filter((h) => h.feedback_required).length;
+  const feedbackRequiredCount = current.filter(
+    (h) => h.feedback_required,
+  ).length;
 
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/admin" className="text-sm font-semibold text-brand-navy underline">
+        <Link
+          to="/admin"
+          className="text-sm font-semibold text-brand-navy underline"
+        >
           ← Back to Admin
         </Link>
         <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-brand-junior">
-          Members &amp; Families
+          Annual Enrollment
         </p>
-        <h1 className="brand-title mt-2 text-3xl text-brand-navy">Membership Enrollment Status</h1>
+        <h1 className="brand-title mt-2 text-3xl text-brand-navy">
+          Membership Enrollment Status
+        </h1>
         <div className="mt-2 flex flex-wrap gap-4 text-sm font-semibold text-brand-navy">
-          <Link to="/admin/households" className="underline">Households →</Link>
-          <Link to="/admin/annual-meeting" className="underline">Annual Meeting Attendance →</Link>
-          <Link to="/admin/annual-feedback" className="underline">Annual Feedback →</Link>
+          <div className="mt-4">
+            <EnrollmentAdminNav />
+          </div>
         </div>
       </div>
 
@@ -181,27 +210,37 @@ export default function AdminMembershipEnrollmentPage() {
         </div>
       )}
 
-      {loading && !error && <p className="text-brand-taupe">Loading enrollment status…</p>}
+      {loading && !error && (
+        <p className="text-brand-taupe">Loading enrollment status…</p>
+      )}
 
       {!loading && !error && data && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {["not_started", "in_progress", "complete", "inactive"].map((key) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setProgressFilter(progressFilter === key ? "all" : key)}
-                aria-pressed={progressFilter === key}
-                className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition ${
-                  progressFilter === key ? "border-brand-navy ring-2 ring-brand-navy/20" : "border-brand-sand/45"
-                }`}
-              >
-                <p className="text-xs font-bold uppercase tracking-wide text-brand-taupe">
-                  {PROGRESS[key].label}
-                </p>
-                <p className="mt-1 text-2xl font-extrabold text-brand-navy">{progressCounts[key]}</p>
-              </button>
-            ))}
+            {["not_started", "in_progress", "complete", "inactive"].map(
+              (key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() =>
+                    setProgressFilter(progressFilter === key ? "all" : key)
+                  }
+                  aria-pressed={progressFilter === key}
+                  className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition ${
+                    progressFilter === key
+                      ? "border-brand-navy ring-2 ring-brand-navy/20"
+                      : "border-brand-sand/45"
+                  }`}
+                >
+                  <p className="text-xs font-bold uppercase tracking-wide text-brand-taupe">
+                    {PROGRESS[key].label}
+                  </p>
+                  <p className="mt-1 text-2xl font-extrabold text-brand-navy">
+                    {progressCounts[key]}
+                  </p>
+                </button>
+              ),
+            )}
           </div>
 
           <div className="rounded-2xl border border-brand-sand/45 bg-white p-4 shadow-sm">
@@ -210,12 +249,18 @@ export default function AdminMembershipEnrollmentPage() {
             </p>
             <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-brand-navy">
               {REQUIREMENTS.map(([key, label, isDone]) => {
-                const pool = key === "feedback" ? current.filter((h) => h.feedback_required) : current;
+                const pool =
+                  key === "feedback"
+                    ? current.filter((h) => h.feedback_required)
+                    : current;
                 return (
                   <span key={key}>
                     {label}:{" "}
                     <strong>
-                      {pool.filter(isDone).length} / {key === "feedback" ? feedbackRequiredCount : current.length}
+                      {pool.filter(isDone).length} /{" "}
+                      {key === "feedback"
+                        ? feedbackRequiredCount
+                        : current.length}
                     </strong>
                   </span>
                 );
@@ -240,7 +285,9 @@ export default function AdminMembershipEnrollmentPage() {
               >
                 <option value="">Any requirement</option>
                 {REQUIREMENTS.map(([key, label]) => (
-                  <option key={key} value={key}>{label}</option>
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -261,18 +308,21 @@ export default function AdminMembershipEnrollmentPage() {
                 <tr>
                   <th className="px-4 py-3">Family</th>
                   <th className="px-4 py-3">Progress</th>
+                  <th className="px-3 py-3 text-center">Meeting</th>
+                  <th className="px-3 py-3 text-center">Contribution</th>
                   <th className="px-3 py-3 text-center">Profile</th>
                   <th className="px-3 py-3 text-center">Agreements</th>
-                  <th className="px-3 py-3 text-center">Meeting</th>
                   <th className="px-3 py-3 text-center">Feedback</th>
-                  <th className="px-3 py-3 text-center">Contribution</th>
                   <th className="px-3 py-3 text-center">Dues</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-brand-sand/25 text-brand-navy">
                 {visible.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-6 text-center text-brand-taupe">
+                    <td
+                      colSpan={8}
+                      className="px-4 py-6 text-center text-brand-taupe"
+                    >
                       No households match.
                     </td>
                   </tr>
@@ -293,19 +343,12 @@ export default function AdminMembershipEnrollmentPage() {
                         </p>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${PROGRESS[h.progress].tone}`}>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-bold ${PROGRESS[h.progress].tone}`}
+                        >
                           {PROGRESS[h.progress].label}
                         </span>
                       </td>
-                      <Cell><Done value={h.profile_complete} label="Profile review" /></Cell>
-                      <Cell>
-                        <span
-                          className={h.agreements_complete ? "font-bold text-emerald-700" : "text-brand-taupe"}
-                          title={(h.agreement_sources ?? []).join(", ").replace("google_form", "Google Form")}
-                        >
-                          {h.agreements_accepted} / {h.agreements_total}
-                        </span>
-                      </Cell>
                       <Cell>
                         {h.meeting_complete ? (
                           <Done value label="Annual meeting" />
@@ -327,6 +370,43 @@ export default function AdminMembershipEnrollmentPage() {
                         )}
                       </Cell>
                       <Cell>
+                        {h.contribution_approved ? (
+                          <span className="text-xs font-bold text-emerald-700">
+                            Approved
+                          </span>
+                        ) : h.contribution_declared ? (
+                          <span className="text-xs font-bold text-brand-navy">
+                            Submitted
+                          </span>
+                        ) : (
+                          <Done value={false} label="Contribution" />
+                        )}
+                      </Cell>
+
+                      <Cell>
+                        <Done
+                          value={h.profile_complete}
+                          label="Profile review"
+                        />
+                      </Cell>
+
+                      <Cell>
+                        <span
+                          className={
+                            h.agreements_complete
+                              ? "font-bold text-emerald-700"
+                              : "text-brand-taupe"
+                          }
+                          title={(h.agreement_sources ?? [])
+                            .join(", ")
+                            .replace("google_form", "Google Form")}
+                        >
+                          {h.agreements_accepted} /{" "}
+                          {h.agreements_total || data.published_agreements}
+                        </span>
+                      </Cell>
+
+                      <Cell>
                         {h.feedback_submitted || h.feedback_required ? (
                           <Done value={h.feedback_submitted} label="Feedback" />
                         ) : (
@@ -334,15 +414,8 @@ export default function AdminMembershipEnrollmentPage() {
                         )}
                       </Cell>
                       <Cell>
-                        {h.contribution_approved ? (
-                          <span className="text-xs font-bold text-emerald-700">Approved</span>
-                        ) : h.contribution_declared ? (
-                          <span className="text-xs font-bold text-brand-navy">Submitted</span>
-                        ) : (
-                          <Done value={false} label="Contribution" />
-                        )}
+                        <Done value={h.dues_satisfied} label="Dues" />
                       </Cell>
-                      <Cell><Done value={h.dues_satisfied} label="Dues" /></Cell>
                     </tr>
                   ))
                 )}
@@ -352,7 +425,12 @@ export default function AdminMembershipEnrollmentPage() {
         </>
       )}
 
-      {panelId && <HouseholdPanel householdId={panelId} onClose={() => setPanelId(null)} />}
+      {panelId && (
+        <HouseholdPanel
+          householdId={panelId}
+          onClose={() => setPanelId(null)}
+        />
+      )}
 
       <AgreementEditorModal
         open={marking !== null}
@@ -362,11 +440,15 @@ export default function AdminMembershipEnrollmentPage() {
       >
         <div className="space-y-4">
           <p className="text-sm text-brand-navy">
-            How did <strong>{marking?.family_name}</strong> complete the annual meeting?
+            How did <strong>{marking?.family_name}</strong> complete the annual
+            meeting?
           </p>
           <fieldset className="space-y-2">
             {MEETING_METHODS.map(([value, label]) => (
-              <label key={value} className="flex cursor-pointer items-center gap-3 text-sm text-brand-navy">
+              <label
+                key={value}
+                className="flex cursor-pointer items-center gap-3 text-sm text-brand-navy"
+              >
                 <input
                   type="radio"
                   name="meeting-method"
@@ -387,15 +469,27 @@ export default function AdminMembershipEnrollmentPage() {
               className="mt-1 w-full rounded-lg border border-brand-sand/60 px-3 py-2 font-normal text-brand-navy"
             />
           </label>
-          {markError && <p role="alert" className="text-sm text-red-700">{markError}</p>}
+          {markError && (
+            <p role="alert" className="text-sm text-red-700">
+              {markError}
+            </p>
+          )}
           <div className="flex justify-end gap-3 border-t border-brand-sand/40 pt-4">
-            <button type="button" className="btn-secondary" disabled={markSaving} onClick={() => setMarking(null)}>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={markSaving}
+              onClick={() => setMarking(null)}
+            >
               Cancel
             </button>
             <button
               type="button"
               className="btn-primary"
-              disabled={markSaving || (markMethod === "admin_other" && markNotes.trim() === "")}
+              disabled={
+                markSaving ||
+                (markMethod === "admin_other" && markNotes.trim() === "")
+              }
               onClick={handleMark}
             >
               {markSaving ? "Saving…" : "Record Meeting"}

@@ -5,6 +5,7 @@ import {
   loadAnnualMeetingOptions,
   importAnnualMeetingAttendance,
 } from "../data/adminMembershipEnrollment";
+import EnrollmentAdminNav from "../components/admin/EnrollmentAdminNav";
 
 // "1 hr 1 min", "58 min", "1 hr", "45 sec" → minutes
 function parseDurationMinutes(text) {
@@ -123,26 +124,43 @@ export default function AdminAnnualMeetingPage() {
     }
   }
 
-  const ready = meetingId && yearId && rows.length > 0 && Number(minMinutes) >= 0 && !importing;
+  const ready =
+    meetingId &&
+    yearId &&
+    rows.length > 0 &&
+    Number(minMinutes) >= 0 &&
+    !importing;
 
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/admin/membership-enrollment" className="text-sm font-semibold text-brand-navy underline">
-          ← Back to Membership Enrollment Status
+        <Link
+          to="/admin"
+          className="text-sm font-semibold text-brand-navy underline"
+        >
+          ← Back to Admin
         </Link>
         <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-brand-junior">
-          Members &amp; Families
+          Annual Enrollment
         </p>
-        <h1 className="brand-title mt-2 text-3xl text-brand-navy">Annual Meeting Attendance</h1>
+        <h1 className="brand-title mt-2 text-3xl text-brand-navy">
+          Annual Meeting Attendance
+        </h1>
+        <div className="mt-4">
+          <EnrollmentAdminNav />
+        </div>
         <p className="mt-2 text-sm text-brand-taupe">
-          Upload a Google Meet attendance report to credit households. In the report's Google
-          Sheet, choose File → Download → Comma-separated values (.csv).
+          Upload a Google Meet attendance report to credit households. In the
+          report's Google Sheet, choose File → Download → Comma-separated values
+          (.csv).
         </p>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4"
+        >
           <p className="font-semibold text-red-700">{error}</p>
         </div>
       )}
@@ -175,7 +193,9 @@ export default function AdminAnnualMeetingPage() {
               >
                 <option value="">Choose a school year…</option>
                 {options.school_years.map((y) => (
-                  <option key={y.id} value={y.id}>{y.name}</option>
+                  <option key={y.id} value={y.id}>
+                    {y.name}
+                  </option>
                 ))}
               </select>
             </label>
@@ -202,14 +222,23 @@ export default function AdminAnnualMeetingPage() {
             />
           </label>
 
-          {parseError && <p role="alert" className="text-sm text-red-700">{parseError}</p>}
+          {parseError && (
+            <p role="alert" className="text-sm text-red-700">
+              {parseError}
+            </p>
+          )}
           {rows.length > 0 && (
             <p className="text-sm text-brand-taupe">
               {fileName}: {rows.length} rows ready to import.
             </p>
           )}
 
-          <button type="button" className="btn-primary" disabled={!ready} onClick={handleImport}>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!ready}
+            onClick={handleImport}
+          >
             {importing ? "Importing…" : "Import Attendance"}
           </button>
         </section>
@@ -217,10 +246,15 @@ export default function AdminAnnualMeetingPage() {
 
       {result && (
         <section className="space-y-4 rounded-2xl border border-brand-sand/45 bg-white p-6 shadow-sm">
-          <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-            {summary.credited} household{summary.credited === 1 ? "" : "s"} credited
-            {summary.already > 0 && `, ${summary.already} already recorded`} from {result.attendees}{" "}
-            attendees.
+          <p
+            role="status"
+            className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800"
+          >
+            {summary.credited} household{summary.credited === 1 ? "" : "s"}{" "}
+            credited
+            {summary.already > 0 &&
+              `, ${summary.already} already recorded`}{" "}
+            from {result.attendees} attendees.
           </p>
 
           {OUTCOMES.map(([key, label]) => {
@@ -233,7 +267,10 @@ export default function AdminAnnualMeetingPage() {
                 </h2>
                 <ul className="mt-2 divide-y divide-brand-sand/25 text-sm">
                   {group.map((r) => (
-                    <li key={r.email} className="flex flex-wrap justify-between gap-2 py-2">
+                    <li
+                      key={r.email}
+                      className="flex flex-wrap justify-between gap-2 py-2"
+                    >
                       <span className="text-brand-navy">
                         {r.name || r.email}{" "}
                         <span className="text-brand-taupe">({r.email})</span>
@@ -242,8 +279,9 @@ export default function AdminAnnualMeetingPage() {
                         {r.minutes} min
                         {r.households.length > 0 &&
                           ` · ${r.households
-                            .map((h) =>
-                              `${h.family_name} ${h.result === "credited" ? "✓ credited" : "already recorded"}`,
+                            .map(
+                              (h) =>
+                                `${h.family_name} ${h.result === "credited" ? "✓ credited" : "already recorded"}`,
                             )
                             .join(", ")}`}
                       </span>

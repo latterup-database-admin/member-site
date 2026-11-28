@@ -82,3 +82,20 @@ export async function setAdminCurrentSchoolYear(schoolYearId) {
   if (error) throw error;
   return data;
 }
+
+export async function setAdminEnrollmentSchoolYear(schoolYearId) {
+  const { error } = await supabase.rpc("set_admin_enrollment_school_year", {
+    p_school_year_id: schoolYearId,
+  });
+  if (error) throw error;
+}
+
+export async function setAdminSchoolYearDues({ schoolYearId, earlyAmount, regularAmount, earlyLastDay }) {
+  const { error } = await supabase.rpc("set_admin_school_year_dues", {
+    p_school_year_id: schoolYearId,
+    p_early_amount: Number(earlyAmount),
+    p_regular_amount: Number(regularAmount),
+    p_early_last_day: earlyLastDay || null,
+  });
+  if (error) throw error;
+}

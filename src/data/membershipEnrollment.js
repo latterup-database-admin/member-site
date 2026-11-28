@@ -124,3 +124,20 @@ export async function beginMembershipReenrollment({
 
   return data;
 }
+
+export async function loadMyHouseholdDues({ householdId, schoolYearId }) {
+  const { data, error } = await supabase.rpc("get_my_household_dues", {
+    p_household_id: householdId,
+    p_school_year_id: schoolYearId,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function loadMyEnrollmentSummary(householdId) {
+  const { data, error } = await supabase.rpc("get_my_enrollment_summary", {
+    p_household_id: householdId,
+  });
+  if (error) throw error;
+  return data;
+}

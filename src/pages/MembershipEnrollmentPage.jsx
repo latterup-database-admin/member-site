@@ -1,12 +1,63 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
-import { supabase } from "../lib/supabase";
 import {
   loadMembershipEnrollment,
   loadMembershipEnrollmentWindow,
   beginMembershipReenrollment,
+  loadMyHouseholdDues,
+  loadMyEnrollmentSummary,
 } from "../data/membershipEnrollment";
+import { formatEnrollmentDate } from "../components/dashboard/EnrollmentCard";
 import { Link } from "react-router-dom";
+
+function RequirementRow({
+  title,
+  status,
+  done,
+  muted = false,
+  description,
+  action,
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-sand/30 py-3">
+      <div>
+        <p className="text-sm font-semibold text-brand-navy">{title}</p>
+        <span
+          className={
+            done && !muted
+              ? "text-sm font-bold text-emerald-700"
+              : "text-sm font-semibold text-brand-taupe"
+          }
+        >
+          {status}
+        </span>
+        {description && (
+          <p className="mt-1 text-xs text-brand-taupe">{description}</p>
+        )}
+      </div>
+
+      {action &&
+        (action.to ? (
+          <Link
+            to={action.to}
+            className={done ? "btn-secondary" : "btn-primary"}
+          >
+            {action.label}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className={done ? "btn-secondary" : "btn-primary"}
+            disabled={action.disabled}
+            title={action.title}
+            onClick={action.onClick}
+          >
+            {action.label}
+          </button>
+        ))}
+    </div>
+  );
+}
 
 export default function MembershipEnrollmentPage() {
   const { portalContext, isDevPreview } = useAuth();
@@ -19,6 +70,19 @@ export default function MembershipEnrollmentPage() {
   const [error, setError] = useState(null);
   const [starting, setStarting] = useState(false);
   const [actionError, setActionError] = useState(null);
+  const [dues, setDues] = useState(null);
+  const [summary, setSummary] = useState(null);
+
+  useEffect(() => {
+    if (!householdId) return;
+    let cancelled = false;
+    loadMyEnrollmentSummary(householdId)
+      .then((s) => !cancelled && setSummary(s))
+      .catch(() => !cancelled && setSummary(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [householdId, enrollment]);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,6 +136,17 @@ export default function MembershipEnrollmentPage() {
     };
   }, [householdId, isDevPreview]);
 
+  useEffect(() => {
+    if (!householdId || !schoolYear?.id) return;
+    let cancelled = false;
+    loadMyHouseholdDues({ householdId, schoolYearId: schoolYear.id })
+      .then((d) => !cancelled && setDues(d))
+      .catch(() => !cancelled && setDues(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [householdId, schoolYear?.id]);
+
   async function handleBeginReenrollment() {
     if (!householdId || !schoolYear?.id || starting) return;
 
@@ -112,6 +187,127 @@ export default function MembershipEnrollmentPage() {
   const membership = enrollment?.membership;
   const progress = enrollment?.progress;
 
+  const requirements =
+    progress && schoolYear
+      ? [
+          {
+            key: "meeting",
+            title: "Annual Meeting",
+            done: progress.materialsAcknowledged,
+            status: progress.materialsAcknowledged
+              ? "Complete"
+              : "Not yet recorded",
+            description:
+              "Attend the Member Reenrollment Meeting, or arrange a one-on-one meeting or the recording with the Board. The Board records attendance.",
+            action: null,
+          },
+          {
+            key: "contribution",
+            title: "Contribution",
+            done: progress.contributionApproved,
+            status: progress.contributionApproved
+              ? "Approved"
+              : progress.contributionDeclared
+                ? "Submitted, awaiting approval"
+                : "Pending",
+            description: `Choose how your family will contribute for ${schoolYear.name}.`,
+            action: {
+              label: progress.contributionApproved
+                ? "View Contributions"
+                : "Choose a Contribution",
+              to: "/contributions",
+            },
+          },
+          {
+            key: "profile",
+            title: "Annual Profile Review",
+            done: progress.annualReviewComplete,
+            status: progress.annualReviewComplete ? "Complete" : "Pending",
+            description: `Review and confirm your family's information for ${schoolYear.name}.`,
+            action: {
+              label: progress.annualReviewComplete
+                ? "View Family Information"
+                : "Review Family Information",
+              to: `/annual-profile-review?schoolYear=${encodeURIComponent(schoolYear.name)}`,
+            },
+          },
+          {
+            key: "agreements",
+            title: "Agreements & Acknowledgments",
+            done: progress.agreementsAccepted,
+            status: progress.agreementsAccepted ? "Complete" : "Pending",
+            description: `Review and sign the annual member agreements for ${schoolYear.name}.`,
+            action: {
+              label: progress.agreementsAccepted
+                ? "View Agreements"
+                : "Review Agreements",
+              to: `/annual-agreements?schoolYearId=${encodeURIComponent(schoolYear.id)}`,
+            },
+          },
+          {
+            key: "feedback",
+            title: "Annual Feedback",
+            done: progress.feedbackComplete,
+            muted: !progress.feedbackRequired,
+            status: !progress.feedbackRequired
+              ? "Not required for new families"
+              : progress.feedbackComplete
+                ? "Complete"
+                : "Pending",
+            description:
+              "Share your thoughts on the past year's classes and programs.",
+            action: progress.feedbackRequired
+              ? {
+                  label: progress.feedbackComplete
+                    ? "View Feedback"
+                    : "Give Feedback",
+                  to: `/annual-feedback?schoolYearId=${encodeURIComponent(schoolYear.id)}`,
+                }
+              : null,
+          },
+          {
+            key: "dues",
+            title: "Membership Dues",
+            done: progress.duesSatisfied,
+            status: progress.duesSatisfied
+              ? dues?.status === "waived"
+                ? "Waived"
+                : "Paid"
+              : dues?.amount != null
+                ? `$${Number(dues.amount).toFixed(2)} due`
+                : "Pending",
+            description: (() => {
+              const eb = dues?.early_bird;
+              if (progress.duesSatisfied || !eb?.last_day) {
+                return `Annual enrollment fee for ${schoolYear.name}.`;
+              }
+              const lastDay = new Date(
+                `${eb.last_day}T12:00:00`,
+              ).toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+              });
+              const early = `$${Number(eb.early_amount).toFixed(2)}`;
+              const regular = `$${Number(eb.regular_amount).toFixed(2)}`;
+              if (!eb.before_deadline) {
+                return `The early-bird fee ended ${lastDay}. The enrollment fee is ${regular}.`;
+              }
+              if (eb.missing?.length > 0) {
+                return `Finish ${eb.missing.join(", ")} and pay by ${lastDay} (11:59 PM ET) for the ${early} early-bird fee. ${regular} after.`;
+              }
+              return `You qualify for the ${early} early-bird fee if you pay by ${lastDay} (11:59 PM ET).`;
+            })(),
+            action: progress.duesSatisfied
+              ? null
+              : {
+                  label: "Pay Dues",
+                  disabled: true,
+                  title: "Online payment coming soon",
+                },
+          },
+        ]
+      : [];
+
   return (
     <div className="space-y-6">
       <div>
@@ -128,36 +324,27 @@ export default function MembershipEnrollmentPage() {
         <h2 className="text-xl font-bold text-brand-navy">Your Enrollment</h2>
 
         <p className="mt-3 text-sm text-brand-taupe">
-          Status: {membership?.status ?? "Not started"}
+          Status:{" "}
+          {membership?.status
+            ? membership.status.charAt(0).toUpperCase() +
+              membership.status.slice(1)
+            : "Not started"}
         </p>
 
-        <div className="mt-3 space-y-1 text-sm text-brand-taupe">
-          <p>
-            Enrollment window: {enrollment?.enrollmentOpen ? "Open" : "Closed"}
+        {summary && (
+          <p className="mt-3 text-sm text-brand-taupe">
+            {summary.window_state === "upcoming" &&
+              `Enrollment opens ${formatEnrollmentDate(summary.window_opens_at)} and runs through ${formatEnrollmentDate(summary.window_closes_at, { lastDay: true })}, 11:59 PM ET.`}
+            {summary.window_state === "open" &&
+              `Enrollment is open through ${formatEnrollmentDate(summary.window_closes_at, { lastDay: true })}, 11:59 PM ET.`}
+            {summary.window_state === "extended" &&
+              `Enrollment is open for your family through ${formatEnrollmentDate(summary.exception_until)}, 11:59 PM ET (extended by the Board).`}
+            {summary.window_state === "closed" &&
+              `Enrollment closed ${formatEnrollmentDate(summary.window_closes_at, { lastDay: true })}. Please contact the Board if you still need to enroll.`}
+            {summary.window_state === "unscheduled" &&
+              "Enrollment dates will be announced."}
           </p>
-
-          <p>
-            Opens:{" "}
-            {new Date(enrollmentWindow.opens_at).toLocaleDateString("en-US", {
-              timeZone: "America/New_York",
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-            })}
-          </p>
-
-          <p>
-            Closes:{" "}
-            {new Date(
-              new Date(enrollmentWindow.closes_at).getTime() - 1000,
-            ).toLocaleDateString("en-US", {
-              timeZone: "America/New_York",
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-            })}
-          </p>
-        </div>
+        )}
 
         {!enrollment?.hasStarted && enrollment?.enrollmentOpen && (
           <div className="mt-4 space-y-3">
@@ -188,165 +375,8 @@ export default function MembershipEnrollmentPage() {
               Enrollment Requirements
             </h3>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-sand/30 py-3">
-              <div>
-                <p className="text-sm font-semibold text-brand-navy">
-                  Annual Profile Review
-                </p>
-                <span
-                  className={
-                    progress.annualReviewComplete
-                      ? "text-sm font-bold text-emerald-700"
-                      : "text-sm font-semibold text-brand-taupe"
-                  }
-                >
-                  {progress.annualReviewComplete ? "Complete" : "Pending"}
-                </span>
-                <p className="mt-1 text-xs text-brand-taupe">
-                  Review and confirm your family's information for{" "}
-                  {schoolYear?.name}.
-                </p>
-              </div>
-
-              {enrollment?.enrollmentOpen ? (
-                <Link
-                  to={`/annual-profile-review?schoolYear=${encodeURIComponent(schoolYear.name)}`}
-                  className="btn-primary"
-                >
-                  Review Family Information
-                </Link>
-              ) : (
-                <span className="text-sm text-brand-taupe">
-                  Enrollment closed
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-sand/30 py-3">
-              <div>
-                <p className="text-sm font-semibold text-brand-navy">
-                  Agreements &amp; Acknowledgments
-                </p>
-                <span
-                  className={
-                    progress.agreementsAccepted
-                      ? "text-sm font-bold text-emerald-700"
-                      : "text-sm font-semibold text-brand-taupe"
-                  }
-                >
-                  {progress.agreementsAccepted ? "Complete" : "Pending"}
-                </span>
-                <p className="mt-1 text-xs text-brand-taupe">
-                  Review and sign the annual member agreements for{" "}
-                  {schoolYear?.name}.
-                </p>
-              </div>
-
-              <Link
-                to={`/annual-agreements?schoolYearId=${encodeURIComponent(schoolYear.id)}`}
-                className="btn-primary"
-              >
-                Review Agreements
-              </Link>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-sand/30 py-3">
-              <div>
-                <p className="text-sm font-semibold text-brand-navy">
-                  Annual Feedback
-                </p>
-                {progress.feedbackRequired ? (
-                  <span
-                    className={
-                      progress.feedbackComplete
-                        ? "text-sm font-bold text-emerald-700"
-                        : "text-sm font-semibold text-brand-taupe"
-                    }
-                  >
-                    {progress.feedbackComplete ? "Complete" : "Pending"}
-                  </span>
-                ) : (
-                  <span className="text-sm font-semibold text-brand-taupe">
-                    Not required for new families
-                  </span>
-                )}
-                <p className="mt-1 text-xs text-brand-taupe">
-                  Share your thoughts on the past year's classes and programs.
-                </p>
-              </div>
-
-              {progress.feedbackRequired && (
-                <Link
-                  to={`/annual-feedback?schoolYearId=${encodeURIComponent(schoolYear.id)}`}
-                  className={
-                    progress.feedbackComplete ? "btn-secondary" : "btn-primary"
-                  }
-                >
-                  {progress.feedbackComplete
-                    ? "View Feedback"
-                    : "Give Feedback"}
-                </Link>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-sand/30 py-3">
-              <div>
-                <p className="text-sm font-semibold text-brand-navy">
-                  Contribution
-                </p>
-                <span
-                  className={
-                    progress.contributionApproved
-                      ? "text-sm font-bold text-emerald-700"
-                      : "text-sm font-semibold text-brand-taupe"
-                  }
-                >
-                  {progress.contributionApproved
-                    ? "Approved"
-                    : progress.contributionDeclared
-                      ? "Submitted, awaiting approval"
-                      : "Pending"}
-                </span>
-                <p className="mt-1 text-xs text-brand-taupe">
-                  Choose how your family will contribute for {schoolYear?.name}.
-                </p>
-              </div>
-
-              <Link
-                to="/contributions"
-                className={
-                  progress.contributionApproved
-                    ? "btn-secondary"
-                    : "btn-primary"
-                }
-              >
-                {progress.contributionApproved
-                  ? "View Contributions"
-                  : "Choose a Contribution"}
-              </Link>
-            </div>
-
-            {[
-              ["Annual Meeting", progress.materialsAcknowledged],
-              ["Membership dues", progress.duesSatisfied],
-              // ["Contribution declared", progress.contributionDeclared],
-              // ["Contribution approved", progress.contributionApproved],
-            ].map(([label, complete]) => (
-              <div
-                key={label}
-                className="flex items-center justify-between border-b border-brand-sand/30 py-2"
-              >
-                <span className="text-sm text-brand-navy">{label}</span>
-                <span
-                  className={
-                    complete
-                      ? "text-sm font-bold text-emerald-700"
-                      : "text-sm font-semibold text-brand-taupe"
-                  }
-                >
-                  {complete ? "Complete" : "Pending"}
-                </span>
-              </div>
+            {requirements.map(({ key, ...row }) => (
+              <RequirementRow key={key} {...row} />
             ))}
 
             {progress.enrollmentComplete && (

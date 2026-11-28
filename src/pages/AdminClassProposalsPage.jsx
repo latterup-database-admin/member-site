@@ -18,6 +18,7 @@ import {
   loadAdminClassProposals,
   loadClassProposalReviewHistory,
   reviewAdminClassProposal,
+  loadTeachingOpportunitiesForProposal
 } from "../data/adminClassProposals";
 
 const STATUS_FILTERS = [
@@ -286,7 +287,7 @@ function ClassProposalsSection() {
           canApprove={hasPermission("admin.classes.approve")}
           acting={actionId === selectedProposal.id}
           actionError={actionError}
-          onDecision={async (action, reviewNotes) => {
+          onDecision={async (action, reviewNotes, contributionOpportunityId) => {
             setActionError("");
             setActionId(selectedProposal.id);
 
@@ -295,6 +296,7 @@ function ClassProposalsSection() {
                 await approveAdminClassProposal(
                   selectedProposal.id,
                   reviewNotes,
+                  contributionOpportunityId,
                 );
               } else {
                 await reviewAdminClassProposal(
@@ -367,6 +369,19 @@ function ProposalDetailDrawer({
   onDecision,
 }) {
   const [reviewNotes, setReviewNotes] = useState(proposal.review_notes || "");
+    const [countsToward, setCountsToward] = useState("");
+  const [teachingOptions, setTeachingOptions] = useState([]);
+
+  useEffect(() => {
+    if (!["submitted", "under_review"].includes(proposal.status)) return;
+    let cancelled = false;
+    loadTeachingOpportunitiesForProposal(proposal.id)
+      .then((list) => !cancelled && setTeachingOptions(list))
+      .catch(() => !cancelled && setTeachingOptions([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [proposal.id, proposal.status]);
   const [pendingAction, setPendingAction] = useState(null);
   const [reviewHistory, setReviewHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -646,6 +661,31 @@ function ProposalDetailDrawer({
                   htmlFor={`review-notes-${proposal.id}`}
                   className="text-xs font-extrabold text-brand-navy"
                 >
+                                <div>
+                <label
+                  htmlFor={`counts-toward-${proposal.id}`}
+                  className="text-xs font-extrabold text-brand-navy"
+                >
+                  Counts toward
+                  <span className="ml-1 font-normal text-brand-taupe">
+                    Required to approve. The teachers' families receive this contribution, covering the class's sessions.
+                  </span>
+                </label>
+                <select
+                  id={`counts-toward-${proposal.id}`}
+                  value={countsToward}
+                  onChange={(event) => setCountsToward(event.target.value)}
+                  disabled={acting}
+                  className="focus-ring mt-2 w-full rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-sm text-brand-navy shadow-sm"
+                >
+                  <option value="">Choose a teaching contribution…</option>
+                  {teachingOptions.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.contribution_type} · {o.code ? `${o.code} ` : ""}{o.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
                   Review note
                   <span className="ml-1 font-normal text-brand-taupe">
                     Required for revision requests and denials
@@ -688,7 +728,7 @@ function ProposalDetailDrawer({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onDecision(pendingAction, reviewNotes)}
+                      onClick={() => onDecision(pendingAction, reviewNotes, countsToward || null)}
                       disabled={acting}
                       className={`focus-ring inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50 ${
                         pendingAction === 'denied'
@@ -708,7 +748,7 @@ function ProposalDetailDrawer({
                   <button
                     type="button"
                     onClick={() => setPendingAction('approved')}
-                    disabled={!canApprove || acting}
+                    disabled={!canApprove || acting || !countsToward}
                     className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <CheckCircle2 size={16} />

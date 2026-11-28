@@ -4,6 +4,7 @@ import { loadAdminSchoolYearOptions } from "../data/adminMembershipEnrollment";
 import { loadAdminAnnualFeedback } from "../data/adminAnnualFeedback";
 import FeedbackSummaryContent from "../components/admin/FeedbackSummaryContent";
 import { ChevronDown } from "lucide-react";
+import EnrollmentAdminNav from "../components/admin/EnrollmentAdminNav";
 
 const SOURCE_LABELS = {
   portal: "Portal",
@@ -98,15 +99,18 @@ export default function AdminAnnualFeedbackPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/admin/membership-enrollment" className="text-sm font-semibold text-brand-navy underline">
-          ← Back to Membership Enrollment Status
+        <Link to="/admin" className="text-sm font-semibold text-brand-navy underline">
+          ← Back to Admin
         </Link>
         <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-brand-junior">
-          Members &amp; Families
+          Annual Enrollment
         </p>
         <h1 className="brand-title mt-2 text-3xl text-brand-navy">
           Annual Feedback
         </h1>
+        <div className="mt-4">
+          <EnrollmentAdminNav />
+        </div>
       </div>
 
       <label className="block text-sm font-semibold text-brand-navy">

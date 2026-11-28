@@ -124,3 +124,19 @@ export async function loadAdminHouseholdDetail(householdId) {
   if (error) throw error;
   return data;
 }
+
+export async function loadHouseholdMemberRequests(status = "pending") {
+  const { data, error } = await supabase.rpc("get_admin_household_member_requests", { p_status: status });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function reviewHouseholdMember({ requestId, decision, googleEmail = null, notes = null }) {
+  const { error } = await supabase.rpc("admin_review_household_member", {
+    p_request_id: requestId,
+    p_decision: decision,
+    p_google_email: googleEmail,
+    p_notes: notes,
+  });
+  if (error) throw error;
+}

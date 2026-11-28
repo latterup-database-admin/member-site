@@ -19,6 +19,7 @@ import {
   saveAdminSchoolCalendarClosure,
   setAdminSchoolCalendarClosureActive,
   createAdminSchoolYear,
+  setAdminEnrollmentSchoolYear,
 } from "../data/adminSchoolYearSettings";
 import {
   loadAdminMembershipEnrollmentWindow,
@@ -27,6 +28,7 @@ import {
 import AnnualAgreementsSettings from "../components/admin/AnnualAgreementsSettings";
 import { easternWallTimeToIso } from "../data/adminRegistration";
 import AnnualFeedbackSettings from "../components/admin/AnnualFeebackSettings";
+import DuesSettings from "../components/admin/DuesSettings";
 
 async function loadKeyMeetings() {
   const { data, error } = await supabase.rpc(
@@ -384,6 +386,7 @@ function CreateSchoolYear({ years, periods, closures, meetings, onCreated }) {
                     <option key={y.id} value={y.id}>
                       {y.name}
                       {y.is_current ? " (Current)" : ""}
+                      {y.is_enrollment_year ? " (Enrollment)" : ""}
                     </option>
                   ))}
                 </select>
@@ -969,6 +972,8 @@ export default function AdminSchoolYearSettingsPage() {
   const [meetingBusy, setMeetingBusy] = useState(false);
   const [showCreateYear, setShowCreateYear] = useState(false);
   const [confirmActivation, setConfirmActivation] = useState(null);
+  const [confirmEnrollment, setConfirmEnrollment] = useState(null);
+  const [enrollmentBusy, setEnrollmentBusy] = useState(false);
   const [activationBusy, setActivationBusy] = useState(false);
   const [activationError, setActivationError] = useState("");
   const [activationNotice, setActivationNotice] = useState("");
@@ -1017,6 +1022,31 @@ export default function AdminSchoolYearSettingsPage() {
       setConfirmActivation(null);
     } finally {
       setActivationBusy(false);
+    }
+  }
+
+  async function makeEnrollmentYear() {
+    if (!confirmEnrollment || enrollmentBusy || !canManage) return;
+    const target = confirmEnrollment;
+    setEnrollmentBusy(true);
+    setActivationError("");
+    setActivationNotice("");
+    try {
+      await setAdminEnrollmentSchoolYear(target.id);
+      const refreshed = await loadSchoolYearSettings();
+      setYears(refreshed.years);
+      setPeriods(refreshed.periods);
+      setConfirmEnrollment(null);
+      setActivationNotice(
+        `${target.name} is now the enrollment year. Families will see its contribution opportunities, and contribution claims will be accepted for it.`,
+      );
+    } catch (cause) {
+      setActivationError(
+        cause?.message || "Could not change the enrollment year.",
+      );
+      setConfirmEnrollment(null);
+    } finally {
+      setEnrollmentBusy(false);
     }
   }
 
@@ -1494,6 +1524,27 @@ export default function AdminSchoolYearSettingsPage() {
         onConfirm={activateSchoolYear}
         warning="This changes which school year's eligible classes appear in the member catalog when it reloads. It does not create, delete, publish, or modify classes, enrollments, or registration windows."
       >
+        <ConfirmDialog
+          open={Boolean(confirmEnrollment)}
+          title="Change Enrollment Year"
+          confirmLabel="Make Enrollment Year"
+          busy={enrollmentBusy}
+          onCancel={() => {
+            if (!enrollmentBusy) setConfirmEnrollment(null);
+          }}
+          onConfirm={makeEnrollmentYear}
+          warning="The enrollment year is the year families are reenrolling into. It controls which year's contribution opportunities families can sign up for. It does not change the current school year, classes, or registration windows."
+        >
+          {confirmEnrollment && (
+            <p className="text-sm">
+              Change the enrollment year from{" "}
+              <strong>
+                {years.find((year) => year.is_enrollment_year)?.name || "None"}
+              </strong>{" "}
+              to <strong>{confirmEnrollment.name}</strong>?
+            </p>
+          )}
+        </ConfirmDialog>
         {confirmActivation && (
           <div className="space-y-2 text-sm">
             <p>
@@ -1823,6 +1874,7 @@ export default function AdminSchoolYearSettingsPage() {
                         <option key={year.id} value={year.id}>
                           {year.name}
                           {year.is_current ? " (Current)" : ""}
+                          {year.is_enrollment_year ? " (Enrollment)" : ""}
                         </option>
                       ))}
                     </select>
@@ -1879,6 +1931,9 @@ export default function AdminSchoolYearSettingsPage() {
                               {selectedYear.is_current
                                 ? " · Current school year"
                                 : ""}
+                              {selectedYear.is_enrollment_year
+                                ? " · Enrollment year"
+                                : ""}
                             </p>
                             <button
                               type="button"
@@ -1908,8 +1963,28 @@ export default function AdminSchoolYearSettingsPage() {
                                 Make Current School Year
                               </button>
                             )}
+                            {canManage && !selectedYear.is_enrollment_year && (
+                              <button
+                                type="button"
+                                disabled={
+                                  saving ||
+                                  enrollmentBusy ||
+                                  editing !== null ||
+                                  editingYear
+                                }
+                                onClick={() => {
+                                  setActivationError("");
+                                  setActivationNotice("");
+                                  setConfirmEnrollment(selectedYear);
+                                }}
+                                className="btn-secondary"
+                              >
+                                Make Enrollment Year
+                              </button>
+                            )}
                           </div>
                         )}
+
                         {activationError && (
                           <p role="alert" className="text-sm text-red-700">
                             {activationError}
@@ -1943,6 +2018,15 @@ export default function AdminSchoolYearSettingsPage() {
               </div>
             )}
           </section>
+          <DuesSettings
+            key={`dues-${selectedYearId}`}
+            year={selectedYear}
+            canManage={canManage}
+            onSaved={async () => {
+              const refreshed = await loadSchoolYearSettings();
+              setYears(refreshed.years);
+            }}
+          />
           <MembershipEnrollmentSettings
             key={`enrollment-${selectedYearId}`}
             schoolYearId={selectedYearId}

@@ -30,6 +30,10 @@ import AdminAnnualFeedbackPage from "./pages/AdminAnnualFeedbackPage";
 import AdminFeedbackSummaryPrintPage from "./pages/AdminFeedbackSummaryPrintPage";
 import AdminAnnualMeetingPage from "./pages/AdminAnnualMeetingPage";
 import AdminHouseholdsPage from "./pages/AdminHouseholdsPage";
+import JoinPage from "./pages/JoinPage";
+import ApplyPage from "./pages/ApplyPage";
+import AdminAdmissionsPage from "./pages/AdminAdmissionsPage";
+import AdminMemberRequestsPage from "./pages/AdminMemberRequestsPage";
 
 function ProtectedShell() {
   return (
@@ -43,6 +47,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/join" element={<JoinPage />} />
+      <Route path="/apply" element={<ApplyPage />} />
       <Route path="/access-pending" element={<AccessPendingPage />} />
 
       <Route element={<ProtectedShell />}>
@@ -57,6 +63,22 @@ export default function App() {
           element={
             <AdminRoute>
               <AdminPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/member-requests"
+          element={
+            <AdminRoute>
+              <AdminMemberRequestsPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/admissions"
+          element={
+            <AdminRoute>
+              <AdminAdmissionsPage />
             </AdminRoute>
           }
         />

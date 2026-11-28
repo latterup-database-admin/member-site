@@ -14,6 +14,7 @@ import {
   Users,
   UserRoundCheck,
   Workflow,
+  UserPlus,
 } from "lucide-react";
 
 import { usePermissions } from "../contexts/PermissionContext";
@@ -28,16 +29,25 @@ const ADMIN_SECTIONS = [
     description:
       "Prospective families, applications, board decisions, and onboarding.",
     permission: "admin.admissions.view",
-    icon: UserRoundCheck,
+    // icon: UserRoundCheck,
+    icon: UserPlus,
+    to: "/admin/admissions",
   },
-  {
+    {
     key: "members",
     title: "Members & Families",
-    description:
-      "People, households, relationships, annual reviews, and member administration.",
+    description: "Households, people, memberships, and contributions by year.",
     permission: "admin.members.view",
     icon: Users,
     to: "/admin/households",
+  },
+    {
+    key: "enrollment",
+    title: "Annual Enrollment",
+    description: "Reenrollment progress, annual meeting attendance, and annual feedback.",
+    permission: "admin.members.view",
+    icon: ClipboardCheck,
+    to: "/admin/membership-enrollment",
   },
   {
     key: "contribution-opportunities",
