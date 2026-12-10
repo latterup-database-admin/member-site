@@ -25,3 +25,9 @@ export async function getPublicAdmissionsLinks() {
   if (error) return {};
   return data ?? {};
 }
+
+export async function getAdmissionsForm(key) {
+  const { data, error } = await supabase.rpc("get_admissions_form", { p_system_key: key });
+  if (error) return null;
+  return data;
+}

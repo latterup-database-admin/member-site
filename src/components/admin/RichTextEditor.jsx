@@ -5,9 +5,16 @@ import { Markdown } from "@tiptap/markdown";
 import { Bold, Italic, Heading3, List, ListOrdered, Link2 } from "lucide-react";
 import { useRef, useState } from "react";
 
-export default function RichTextEditor({ content = "", onChange }) {
+export default function RichTextEditor({
+  content = "",
+  onChange,
+  compact = false,
+  headings = true,
+  ariaLabel,
+}) {
   const [linkEditorOpen, setLinkEditorOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
+  const [linkError, setLinkError] = useState("");
   const linkSelectionRef = useRef(null);
 
   const editor = useEditor({
@@ -69,7 +76,7 @@ export default function RichTextEditor({ content = "", onChange }) {
             active: formatting.italic,
             action: () => editor.chain().focus().toggleItalic().run(),
           },
-          {
+          headings && {
             label: "Heading",
             icon: Heading3,
             active: formatting.heading,
@@ -102,10 +109,13 @@ export default function RichTextEditor({ content = "", onChange }) {
               linkSelectionRef.current = { from, to };
 
               setLinkUrl(editor.getAttributes("link").href || "");
+              setLinkError("");
               setLinkEditorOpen(true);
             },
           },
-        ].map(({ label, icon: Icon, active, action }) => (
+        ]
+          .filter(Boolean)
+          .map(({ label, icon: Icon, active, action }) => (
           <button
             key={label}
             type="button"
@@ -142,6 +152,12 @@ export default function RichTextEditor({ content = "", onChange }) {
             className="w-full rounded-lg border border-brand-sand bg-white px-3 py-2 text-sm text-brand-navy"
           />
 
+          {linkError && (
+            <p className="mt-1 text-xs font-semibold text-red-700">
+              {linkError}
+            </p>
+          )}
+
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
@@ -157,13 +173,32 @@ export default function RichTextEditor({ content = "", onChange }) {
                     throw new Error("Invalid protocol");
                   }
                 } catch {
-                  window.alert(
-                    "Please enter a valid URL beginning with https://",
+                  setLinkError(
+                    "Please enter a full web address beginning with https://",
                   );
                   return;
                 }
 
-                editor.chain().focus().setLink({ href: url }).run();
+                const selection = linkSelectionRef.current;
+                const chain = editor.chain().focus();
+
+                if (selection) chain.setTextSelection(selection);
+
+                if (selection && selection.from === selection.to && !editor.isActive("link")) {
+                  // Nothing selected: insert the address itself as the link text.
+                  chain
+                    .insertContent({
+                      type: "text",
+                      text: url,
+                      marks: [{ type: "link", attrs: { href: url } }],
+                    })
+                    .run();
+                } else {
+                  chain.extendMarkRange("link").setLink({ href: url }).run();
+                }
+
+                linkSelectionRef.current = null;
+                setLinkError("");
                 setLinkEditorOpen(false);
               }}
               className="rounded-lg bg-brand-navy px-3 py-2 text-sm font-semibold text-white hover:opacity-90"
@@ -204,11 +239,10 @@ export default function RichTextEditor({ content = "", onChange }) {
 
       <EditorContent
         editor={editor}
-        className="
-    min-h-48 p-4 text-sm text-brand-navy
-    [&_.tiptap]:min-h-40
+        aria-label={ariaLabel}
+        className={`${compact ? "min-h-20 px-3 py-2 [&_.tiptap]:min-h-16 [&_.tiptap_p]:my-1" : "min-h-48 p-4 [&_.tiptap]:min-h-40 [&_.tiptap_p]:my-3"}
+    text-sm text-brand-navy
     [&_.tiptap]:outline-none
-    [&_.tiptap_p]:my-3
     [&_.tiptap_h1]:my-4
     [&_.tiptap_h1]:text-xl
     [&_.tiptap_h1]:font-bold
@@ -227,7 +261,7 @@ export default function RichTextEditor({ content = "", onChange }) {
     [&_.tiptap_li]:my-1
     [&_.tiptap_a]:text-brand-sky
     [&_.tiptap_a]:underline
-  "
+  `}
       />
     </div>
   );

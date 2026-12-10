@@ -81,6 +81,69 @@ function StatusBadge({ status }) {
   );
 }
 
+function Avatar({ photoUrl, name, size = 56 }) {
+  const [failed, setFailed] = useState(false);
+  const initials = (name || "?")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+
+  if (photoUrl && !failed) {
+    return (
+      <img
+        src={photoUrl}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        style={{ width: size, height: size }}
+        className="shrink-0 rounded-full object-cover ring-2 ring-white shadow-sm"
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      style={{ width: size, height: size }}
+      className="flex shrink-0 items-center justify-center rounded-full bg-brand-sky/30 text-lg font-extrabold text-brand-navy"
+    >
+      {initials}
+    </span>
+  );
+}
+
+function PersonHeader({
+  photoUrl,
+  name,
+  detail,
+  status,
+  expanded,
+  onToggle,
+  actionLabel,
+  actionPrimary,
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <Avatar photoUrl={photoUrl} name={name} />
+      <div className="min-w-0 flex-1">
+        <h3 className="text-xl font-extrabold text-brand-navy">{name}</h3>
+        <p className="mt-0.5 text-sm text-brand-taupe">{detail}</p>
+      </div>
+      <StatusBadge status={status} />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className={actionPrimary && !expanded ? "btn-primary" : "btn-secondary"}
+      >
+        {expanded ? "Close" : actionLabel}
+      </button>
+    </div>
+  );
+}
+
 function SectionCard({ title, description, children }) {
   return (
     <section className="rounded-xl border border-brand-sand/40 bg-white shadow-sm">
@@ -131,6 +194,10 @@ function StudentEditor({ child, onSaved, schoolYearId, enrollmentOpen }) {
 
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  const needsConfirm = !child.annual_review?.review_complete && enrollmentOpen;
+  const [expanded, setExpanded] = useState(
+    !child.annual_review?.review_complete,
+  );
 
   const recommendedType =
     child.system_recommended_member_type || child.current_member_type;
@@ -209,213 +276,244 @@ function StudentEditor({ child, onSaved, schoolYearId, enrollmentOpen }) {
 
   return (
     <form onSubmit={saveStudent}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-bold text-brand-navy">
-            {child.first_name} {child.last_name}
-          </h3>
+      <PersonHeader
+        photoUrl={child.photo_url}
+        name={
+          child.preferred_name
+            ? `${child.preferred_name} ${child.last_name}`
+            : `${child.first_name} ${child.last_name}`
+        }
+        detail={[
+          formatMemberType(
+            child.system_recommended_member_type || child.current_member_type,
+          ),
+          child.workspace_email,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        status={child.annual_review?.action_status}
+        expanded={expanded}
+        onToggle={() => setExpanded((open) => !open)}
+        actionLabel={needsConfirm ? "Review & Confirm" : "Edit"}
+        actionPrimary={needsConfirm}
+      />
 
-          <p className="mt-1 text-sm text-brand-taupe">
-            {child.workspace_email || "No Workspace email"}
-          </p>
+      {!expanded && (
+        <p className="mt-2 text-sm text-brand-taupe sm:pl-[72px]">
+          {[
+            child.birth_date
+              ? `Born ${formatDate(child.birth_date)}`
+              : "Birth date not provided",
+            child.use_family_address !== false
+              ? "Uses family address"
+              : [child.custom_address?.city, child.custom_address?.state]
+                  .filter(Boolean)
+                  .join(", ") || "Own address",
+          ].join(" · ")}
+        </p>
+      )}
+
+      {expanded && (
+        <div className="mt-5">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="First name">
+              <div className={readOnlyClass}>{child.first_name}</div>
+            </Field>
+
+            <Field label="Last name">
+              <div className={readOnlyClass}>{child.last_name}</div>
+            </Field>
+
+            <Field label="Preferred name">
+              <input
+                className={inputClass}
+                value={form.preferred_name}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    preferred_name: event.target.value,
+                  }))
+                }
+              />
+            </Field>
+
+            <Field label="Latter UP email">
+              <div className={readOnlyClass}>
+                {child.workspace_email || "Not provided"}
+              </div>
+            </Field>
+
+            <Field
+              label="Birth date"
+              helpText="Used to determine the student's program for this school year."
+            >
+              <input
+                type="date"
+                className={inputClass}
+                value={form.birth_date}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    birth_date: event.target.value,
+                  }))
+                }
+                required
+              />
+            </Field>
+
+            <Field
+              label="Program"
+              helpText="Calculated automatically from birth date."
+            >
+              <div className={readOnlyClass}>
+                {formatMemberType(recommendedType)}
+              </div>
+            </Field>
+          </div>
+
+          <div className="mt-6 border-t border-brand-sand/30 pt-5">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={form.use_family_address}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    use_family_address: event.target.checked,
+                  }))
+                }
+                className="mt-1 h-4 w-4 rounded border-brand-sand text-brand-navy"
+              />
+
+              <span>
+                <span className="block text-sm font-bold text-brand-navy">
+                  Use family address
+                </span>
+
+                <span className="mt-0.5 block text-xs text-brand-taupe">
+                  Turn this off only if this student has a different address.
+                </span>
+              </span>
+            </label>
+
+            {!form.use_family_address ? (
+              <div className="mt-4 rounded-xl border border-brand-sand/40 bg-stone-50 p-4">
+                <p className="mb-4 text-sm font-bold text-brand-navy">
+                  {child.first_name}&apos;s address
+                </p>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="md:col-span-2">
+                    <Field label="Street address">
+                      <input
+                        className={inputClass}
+                        value={form.street_address}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            street_address: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </Field>
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <Field label="Address line 2" helpText="Optional">
+                      <input
+                        className={inputClass}
+                        value={form.address_line_2}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            address_line_2: event.target.value,
+                          }))
+                        }
+                      />
+                    </Field>
+                  </div>
+
+                  <Field label="City">
+                    <input
+                      className={inputClass}
+                      value={form.city}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          city: event.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </Field>
+
+                  <div className="grid grid-cols-[120px_1fr] gap-3">
+                    <Field label="State">
+                      <input
+                        className={inputClass}
+                        value={form.state}
+                        maxLength={2}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            state: event.target.value.toUpperCase(),
+                          }))
+                        }
+                        required
+                      />
+                    </Field>
+
+                    <Field label="ZIP code">
+                      <input
+                        className={inputClass}
+                        value={form.postal_code}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            postal_code: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </Field>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={saving}
+              className={
+                !child.annual_review?.review_complete && enrollmentOpen
+                  ? "btn-primary"
+                  : "btn-secondary"
+              }
+            >
+              {saving
+                ? "Saving…"
+                : !child.annual_review?.review_complete && enrollmentOpen
+                  ? `Confirm ${child.first_name}'s Information`
+                  : "Save Changes"}
+            </button>
+
+            {message ? (
+              <p
+                className={
+                  message.type === "error"
+                    ? "text-sm font-semibold text-red-700"
+                    : "text-sm font-semibold text-emerald-700"
+                }
+              >
+                {message.text}
+              </p>
+            ) : null}
+          </div>
         </div>
-
-        <StatusBadge status={child.annual_review?.action_status} />
-      </div>
-
-      <div className="mt-5 grid gap-4 md:grid-cols-2">
-        <Field label="First name">
-          <div className={readOnlyClass}>{child.first_name}</div>
-        </Field>
-
-        <Field label="Last name">
-          <div className={readOnlyClass}>{child.last_name}</div>
-        </Field>
-
-        <Field label="Preferred name">
-          <input
-            className={inputClass}
-            value={form.preferred_name}
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                preferred_name: event.target.value,
-              }))
-            }
-          />
-        </Field>
-
-        <Field label="Latter UP email">
-          <div className={readOnlyClass}>
-            {child.workspace_email || "Not provided"}
-          </div>
-        </Field>
-
-        <Field
-          label="Birth date"
-          helpText="Used to determine the student's program for this school year."
-        >
-          <input
-            type="date"
-            className={inputClass}
-            value={form.birth_date}
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                birth_date: event.target.value,
-              }))
-            }
-            required
-          />
-        </Field>
-
-        <Field
-          label="Program"
-          helpText="Calculated automatically from birth date."
-        >
-          <div className={readOnlyClass}>
-            {formatMemberType(recommendedType)}
-          </div>
-        </Field>
-      </div>
-
-      <div className="mt-6 border-t border-brand-sand/30 pt-5">
-        <label className="flex cursor-pointer items-start gap-3">
-          <input
-            type="checkbox"
-            checked={form.use_family_address}
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                use_family_address: event.target.checked,
-              }))
-            }
-            className="mt-1 h-4 w-4 rounded border-brand-sand text-brand-navy"
-          />
-
-          <span>
-            <span className="block text-sm font-bold text-brand-navy">
-              Use family address
-            </span>
-
-            <span className="mt-0.5 block text-xs text-brand-taupe">
-              Turn this off only if this student has a different address.
-            </span>
-          </span>
-        </label>
-
-        {!form.use_family_address ? (
-          <div className="mt-4 rounded-xl border border-brand-sand/40 bg-stone-50 p-4">
-            <p className="mb-4 text-sm font-bold text-brand-navy">
-              {child.first_name}&apos;s address
-            </p>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="md:col-span-2">
-                <Field label="Street address">
-                  <input
-                    className={inputClass}
-                    value={form.street_address}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        street_address: event.target.value,
-                      }))
-                    }
-                    required
-                  />
-                </Field>
-              </div>
-
-              <div className="md:col-span-2">
-                <Field label="Address line 2" helpText="Optional">
-                  <input
-                    className={inputClass}
-                    value={form.address_line_2}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        address_line_2: event.target.value,
-                      }))
-                    }
-                  />
-                </Field>
-              </div>
-
-              <Field label="City">
-                <input
-                  className={inputClass}
-                  value={form.city}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      city: event.target.value,
-                    }))
-                  }
-                  required
-                />
-              </Field>
-
-              <div className="grid grid-cols-[120px_1fr] gap-3">
-                <Field label="State">
-                  <input
-                    className={inputClass}
-                    value={form.state}
-                    maxLength={2}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        state: event.target.value.toUpperCase(),
-                      }))
-                    }
-                    required
-                  />
-                </Field>
-
-                <Field label="ZIP code">
-                  <input
-                    className={inputClass}
-                    value={form.postal_code}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        postal_code: event.target.value,
-                      }))
-                    }
-                    required
-                  />
-                </Field>
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button
-          type="submit"
-          disabled={saving}
-          className="focus-ring rounded-lg bg-brand-navy px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-navy/90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {saving
-            ? "Saving…"
-            : !child.annual_review?.review_complete && enrollmentOpen
-              ? `Confirm ${child.first_name}'s Information`
-              : "Save Changes"}
-        </button>
-
-        {message ? (
-          <p
-            className={
-              message.type === "error"
-                ? "text-sm font-semibold text-red-700"
-                : "text-sm font-semibold text-emerald-700"
-            }
-          >
-            {message.text}
-          </p>
-        ) : null}
-      </div>
+      )}
     </form>
   );
 }
@@ -699,6 +797,7 @@ export default function AnnualProfileReviewPage() {
   const [enrollmentOpen, setEnrollmentOpen] = useState(false);
   const [reviewData, setReviewData] = useState(null);
   const [validation, setValidation] = useState(null);
+  const [adultExpanded, setAdultExpanded] = useState(false);
 
   const [householdForm, setHouseholdForm] = useState({
     street_address: "",
@@ -830,6 +929,13 @@ export default function AnnualProfileReviewPage() {
   useEffect(() => {
     loadReview();
   }, [loadReview]);
+  useEffect(() => {
+    if (reviewData?.adult) {
+      setAdultExpanded(!reviewData.adult.annual_review?.review_complete);
+    }
+    // Only when the page first loads this person, not after every save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewData?.adult?.person_id]);
 
   async function saveHousehold(event) {
     event.preventDefault();
@@ -1136,7 +1242,7 @@ export default function AnnualProfileReviewPage() {
             <button
               type="submit"
               disabled={savingHousehold}
-              className="focus-ring rounded-lg bg-brand-navy px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-navy/90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn-secondary"
             >
               {savingHousehold ? "Saving…" : "Save family address"}
             </button>
@@ -1160,161 +1266,188 @@ export default function AnnualProfileReviewPage() {
         title="Your Profile"
         description="Review your personal contact information."
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-bold text-brand-navy">
-              {adult.first_name} {adult.last_name}
-            </h3>
+        <PersonHeader
+          photoUrl={adult.photo_url}
+          name={
+            adult.preferred_name
+              ? `${adult.preferred_name} ${adult.last_name}`
+              : `${adult.first_name} ${adult.last_name}`
+          }
+          detail={adult.workspace_email || "No Latter UP email"}
+          status={adult.annual_review?.action_status}
+          expanded={adultExpanded}
+          onToggle={() => setAdultExpanded((open) => !open)}
+          actionLabel={
+            !adult.annual_review?.review_complete && enrollmentOpen
+              ? "Review & Confirm"
+              : "Edit"
+          }
+          actionPrimary={
+            !adult.annual_review?.review_complete && enrollmentOpen
+          }
+        />
 
-            <p className="mt-1 text-sm text-brand-taupe">
-              {adult.workspace_email || "No Workspace email"}
-            </p>
-          </div>
+        {!adultExpanded && (
+          <p className="mt-2 text-sm text-brand-taupe sm:pl-[72px]">
+            {[
+              adult.personal_phone ? formatPhone(adult.personal_phone) : null,
+              adult.personal_email || null,
+              adult.birthday_month && adult.birthday_day
+                ? `Birthday ${new Date(2000, adult.birthday_month - 1, adult.birthday_day).toLocaleDateString("en-US", { month: "long", day: "numeric" })}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "No contact details added yet"}
+          </p>
+        )}
 
-          <StatusBadge status={adult.annual_review?.action_status} />
-        </div>
+        {adultExpanded && (
+          <form onSubmit={saveAdult}>
+            <div className="mt-5 grid gap-4 md:grid-cols-2">
+              <Field label="First name">
+                <div className={readOnlyClass}>{adult.first_name}</div>
+              </Field>
 
-        <form onSubmit={saveAdult}>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <Field label="First name">
-              <div className={readOnlyClass}>{adult.first_name}</div>
-            </Field>
+              <Field label="Last name">
+                <div className={readOnlyClass}>{adult.last_name}</div>
+              </Field>
 
-            <Field label="Last name">
-              <div className={readOnlyClass}>{adult.last_name}</div>
-            </Field>
+              <Field label="Preferred name">
+                <input
+                  className={inputClass}
+                  value={adultForm.preferred_name}
+                  onChange={(event) =>
+                    setAdultForm((current) => ({
+                      ...current,
+                      preferred_name: event.target.value,
+                    }))
+                  }
+                  autoComplete="nickname"
+                />
+              </Field>
 
-            <Field label="Preferred name">
-              <input
-                className={inputClass}
-                value={adultForm.preferred_name}
-                onChange={(event) =>
-                  setAdultForm((current) => ({
-                    ...current,
-                    preferred_name: event.target.value,
-                  }))
+              <Field label="Latter UP email">
+                <div className={readOnlyClass}>
+                  {adult.workspace_email || "Not provided"}
+                </div>
+              </Field>
+
+              <Field label="Personal email" helpText="Optional">
+                <input
+                  type="email"
+                  className={inputClass}
+                  value={adultForm.personal_email}
+                  onChange={(event) =>
+                    setAdultForm((current) => ({
+                      ...current,
+                      personal_email: event.target.value,
+                    }))
+                  }
+                  autoComplete="email"
+                />
+              </Field>
+
+              <Field label="Primary phone">
+                <input
+                  type="tel"
+                  className={inputClass}
+                  value={adultForm.personal_phone}
+                  onChange={(event) =>
+                    setAdultForm((current) => ({
+                      ...current,
+                      personal_phone: event.target.value,
+                    }))
+                  }
+                  placeholder="(555) 555-5555"
+                  autoComplete="tel"
+                />
+
+                {adult.personal_phone ? (
+                  <p className="mt-1 text-xs text-brand-taupe">
+                    Currently displayed as {formatPhone(adult.personal_phone)}
+                  </p>
+                ) : null}
+              </Field>
+
+              <Field
+                label="Birthday month"
+                helpText="Optional; year is not collected"
+              >
+                <select
+                  className={inputClass}
+                  value={adultForm.birthday_month}
+                  onChange={(event) =>
+                    setAdultForm((current) => ({
+                      ...current,
+                      birthday_month: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">Month</option>
+                  <option value="1">January</option>
+                  <option value="2">February</option>
+                  <option value="3">March</option>
+                  <option value="4">April</option>
+                  <option value="5">May</option>
+                  <option value="6">June</option>
+                  <option value="7">July</option>
+                  <option value="8">August</option>
+                  <option value="9">September</option>
+                  <option value="10">October</option>
+                  <option value="11">November</option>
+                  <option value="12">December</option>
+                </select>
+              </Field>
+
+              <Field label="Birthday day">
+                <input
+                  type="number"
+                  min="1"
+                  max="31"
+                  className={inputClass}
+                  value={adultForm.birthday_day}
+                  onChange={(event) =>
+                    setAdultForm((current) => ({
+                      ...current,
+                      birthday_day: event.target.value,
+                    }))
+                  }
+                  placeholder="Day"
+                />
+              </Field>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={savingAdult}
+                className={
+                  !adult.annual_review?.review_complete && enrollmentOpen
+                    ? "btn-primary"
+                    : "btn-secondary"
                 }
-                autoComplete="nickname"
-              />
-            </Field>
+              >
+                {savingAdult
+                  ? "Saving…"
+                  : !adult.annual_review?.review_complete && enrollmentOpen
+                    ? "Confirm My Information"
+                    : "Save Changes"}
+              </button>
 
-            <Field label="Latter UP email">
-              <div className={readOnlyClass}>
-                {adult.workspace_email || "Not provided"}
-              </div>
-            </Field>
-
-            <Field label="Personal email" helpText="Optional">
-              <input
-                type="email"
-                className={inputClass}
-                value={adultForm.personal_email}
-                onChange={(event) =>
-                  setAdultForm((current) => ({
-                    ...current,
-                    personal_email: event.target.value,
-                  }))
-                }
-                autoComplete="email"
-              />
-            </Field>
-
-            <Field label="Primary phone">
-              <input
-                type="tel"
-                className={inputClass}
-                value={adultForm.personal_phone}
-                onChange={(event) =>
-                  setAdultForm((current) => ({
-                    ...current,
-                    personal_phone: event.target.value,
-                  }))
-                }
-                placeholder="(555) 555-5555"
-                autoComplete="tel"
-              />
-
-              {adult.personal_phone ? (
-                <p className="mt-1 text-xs text-brand-taupe">
-                  Currently displayed as {formatPhone(adult.personal_phone)}
+              {adultMessage ? (
+                <p
+                  className={
+                    adultMessage.type === "error"
+                      ? "text-sm font-semibold text-red-700"
+                      : "text-sm font-semibold text-emerald-700"
+                  }
+                >
+                  {adultMessage.text}
                 </p>
               ) : null}
-            </Field>
-
-            <Field
-              label="Birthday month"
-              helpText="Optional; year is not collected"
-            >
-              <select
-                className={inputClass}
-                value={adultForm.birthday_month}
-                onChange={(event) =>
-                  setAdultForm((current) => ({
-                    ...current,
-                    birthday_month: event.target.value,
-                  }))
-                }
-              >
-                <option value="">Month</option>
-                <option value="1">January</option>
-                <option value="2">February</option>
-                <option value="3">March</option>
-                <option value="4">April</option>
-                <option value="5">May</option>
-                <option value="6">June</option>
-                <option value="7">July</option>
-                <option value="8">August</option>
-                <option value="9">September</option>
-                <option value="10">October</option>
-                <option value="11">November</option>
-                <option value="12">December</option>
-              </select>
-            </Field>
-
-            <Field label="Birthday day">
-              <input
-                type="number"
-                min="1"
-                max="31"
-                className={inputClass}
-                value={adultForm.birthday_day}
-                onChange={(event) =>
-                  setAdultForm((current) => ({
-                    ...current,
-                    birthday_day: event.target.value,
-                  }))
-                }
-                placeholder="Day"
-              />
-            </Field>
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={savingAdult}
-              className="focus-ring rounded-lg bg-brand-navy px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-navy/90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {savingAdult
-                ? "Saving…"
-                : !adult.annual_review?.review_complete && enrollmentOpen
-                  ? "Confirm My Information"
-                  : "Save Changes"}
-            </button>
-
-            {adultMessage ? (
-              <p
-                className={
-                  adultMessage.type === "error"
-                    ? "text-sm font-semibold text-red-700"
-                    : "text-sm font-semibold text-emerald-700"
-                }
-              >
-                {adultMessage.text}
-              </p>
-            ) : null}
-          </div>
-        </form>
+            </div>
+          </form>
+        )}
       </SectionCard>
 
       <SectionCard
@@ -1434,7 +1567,7 @@ export default function AnnualProfileReviewPage() {
                 type="button"
                 disabled={!confirmationChecked || submitting}
                 onClick={submitAnnualReview}
-                className="focus-ring rounded-lg bg-brand-navy px-5 py-3 text-sm font-bold text-white transition hover:bg-brand-navy/90 disabled:cursor-not-allowed disabled:opacity-40"
+                className="btn-primary"
               >
                 {submitting ? "Submitting…" : "Submit Annual Profile Review"}
               </button>

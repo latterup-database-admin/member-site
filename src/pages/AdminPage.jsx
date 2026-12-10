@@ -15,6 +15,7 @@ import {
   UserRoundCheck,
   Workflow,
   UserPlus,
+  FileText,
 } from "lucide-react";
 
 import { usePermissions } from "../contexts/PermissionContext";
@@ -33,7 +34,7 @@ const ADMIN_SECTIONS = [
     icon: UserPlus,
     to: "/admin/admissions",
   },
-    {
+  {
     key: "members",
     title: "Members & Families",
     description: "Households, people, memberships, and contributions by year.",
@@ -41,10 +42,11 @@ const ADMIN_SECTIONS = [
     icon: Users,
     to: "/admin/households",
   },
-    {
+  {
     key: "enrollment",
     title: "Annual Enrollment",
-    description: "Reenrollment progress, annual meeting attendance, and annual feedback.",
+    description:
+      "Reenrollment progress, annual meeting attendance, and annual feedback.",
     permission: "admin.members.view",
     icon: ClipboardCheck,
     to: "/admin/membership-enrollment",
@@ -90,6 +92,15 @@ const ADMIN_SECTIONS = [
       "Workspace accounts, Classroom readiness, roster sync, and errors.",
     permission: "admin.google.view",
     icon: Workflow,
+  },
+  {
+    key: "forms",
+    title: "Forms",
+    description:
+      "Build forms for members, families and students, and view their responses.",
+    permission: "admin.forms.build",
+    icon: FileText,
+    to: "/admin/forms",
   },
   {
     key: "settings",
@@ -254,13 +265,13 @@ export default function AdminPage() {
     [classProposals],
   );
 
-const contributionApprovalCount = useMemo(
-  () =>
-    contributionApplications.filter((application) =>
-      ["submitted", "under_review"].includes(application.status),
-    ).length,
-  [contributionApplications],
-);
+  const contributionApprovalCount = useMemo(
+    () =>
+      contributionApplications.filter((application) =>
+        ["submitted", "under_review"].includes(application.status),
+      ).length,
+    [contributionApplications],
+  );
 
   const registrationExceptionCount =
     registrationOverview?.exception_counts?.pending ?? 0;

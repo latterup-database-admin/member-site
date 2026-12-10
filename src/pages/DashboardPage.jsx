@@ -19,6 +19,7 @@ import {
   previewDashboardData,
 } from "../data/dashboard";
 import EnrollmentCard from "../components/dashboard/EnrollmentCard";
+import FormsCard from "../components/dashboard/FormsCard";
 
 const quickLinks = [
   {
@@ -199,6 +200,7 @@ export default function DashboardPage() {
         <aside className="space-y-6">
           <div>
             <EnrollmentCard householdId={data?.household?.id} />
+            <FormsCard />
 
             {data?.annualReview?.missingDobCount > 0 && (
               <p className="mt-2 px-1 text-sm font-bold text-brand-junior">

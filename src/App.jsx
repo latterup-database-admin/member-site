@@ -34,6 +34,12 @@ import JoinPage from "./pages/JoinPage";
 import ApplyPage from "./pages/ApplyPage";
 import AdminAdmissionsPage from "./pages/AdminAdmissionsPage";
 import AdminMemberRequestsPage from "./pages/AdminMemberRequestsPage";
+import AdminFormsPage from "./pages/AdminFormsPage";
+import AdminFormEditorPage from "./pages/AdminFormEditorPage";
+import AdminFormResponsesPage from "./pages/AdminFormResponsesPage";
+import FormsPage from "./pages/FormsPage";
+import FormFillPage from "./pages/FormFillPage";
+import PublicFormPage from "./pages/PublicFormPage";
 
 function ProtectedShell() {
   return (
@@ -49,6 +55,7 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/join" element={<JoinPage />} />
       <Route path="/apply" element={<ApplyPage />} />
+      <Route path="/f/:slug" element={<PublicFormPage />} />
       <Route path="/access-pending" element={<AccessPendingPage />} />
 
       <Route element={<ProtectedShell />}>
@@ -63,6 +70,30 @@ export default function App() {
           element={
             <AdminRoute>
               <AdminPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/forms"
+          element={
+            <AdminRoute>
+              <AdminFormsPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/forms/:formId"
+          element={
+            <AdminRoute>
+              <AdminFormEditorPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/forms/:formId/responses"
+          element={
+            <AdminRoute>
+              <AdminFormResponsesPage />
             </AdminRoute>
           }
         />
@@ -208,6 +239,8 @@ export default function App() {
             />
           }
         />
+        <Route path="/forms" element={<FormsPage />} />
+        <Route path="/forms/:slug" element={<FormFillPage />} />
       </Route>
 
       <Route

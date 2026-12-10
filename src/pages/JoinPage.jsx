@@ -12,27 +12,25 @@ import {
 import {
   submitInterestForm,
   getPublicAdmissionsLinks,
+  getAdmissionsForm,
 } from "../data/publicAdmissions";
+import BuilderSections, {
+  builderComplete,
+  builderPayload,
+} from "../components/forms/BuilderSections";
+import LinkedText from "../components/forms/LinkedText";
 
-const REQUIRED = [
-  "email",
-  "first_name",
-  "last_name",
-  "phone",
-  "location",
-  "know_anyone",
-  "heard_about",
-  "youth_count",
-  "junior_count",
-  "interests",
-  "contributions",
-];
+const REQUIRED = ["email", "first_name", "last_name", "phone"];
 
 export default function JoinPage() {
   const [form, setForm] = useState({ watched_orientation: "" });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [builder, setBuilder] = useState(null);
+  useEffect(() => {
+    getAdmissionsForm("admissions_interest").then(setBuilder);
+  }, []);
 
   const [links, setLinks] = useState({});
   useEffect(() => {
@@ -45,14 +43,22 @@ export default function JoinPage() {
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
   const ready =
     form.watched_orientation === "true" &&
-    REQUIRED.every((k) => String(form[k] ?? "").trim() !== "");
+    REQUIRED.every((k) => String(form[k] ?? "").trim() !== "") &&
+    builderComplete(builder?.sections, form);
 
   async function handleSubmit() {
     if (!ready || submitting) return;
     setSubmitting(true);
     setError("");
     try {
-      await submitInterestForm(form);
+      await submitInterestForm({
+        email: form.email,
+        watched_orientation: form.watched_orientation,
+        first_name: form.first_name,
+        last_name: form.last_name,
+        phone: form.phone,
+        ...builderPayload(builder?.sections, form),
+      });
       setDone(true);
       window.scrollTo(0, 0);
     } catch (err) {
@@ -114,27 +120,10 @@ export default function JoinPage() {
               *
             </span>
           </legend>
-          <p className="mt-1 text-xs text-brand-taupe">
-            Watch the{" "}
-            <a
-              href={orientationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-brand-navy underline"
-            >
-              Virtual Orientation
-            </a>{" "}
-            and review our{" "}
-            <a
-              href={infographicUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-brand-navy underline"
-            >
-              Family Interest Information
-            </a>
-            . Together they'll help as you navigate this journey.
-          </p>
+          <LinkedText
+            text={builder?.page_text?.orientation_text}
+            className="mt-1 text-xs text-brand-taupe"
+          />
           <div className="mt-2 flex gap-6">
             {[
               ["true", "Yes"],
@@ -198,115 +187,17 @@ export default function JoinPage() {
                 autoComplete="tel"
               />
             </Field>
-            <Field id="location" label="Where is your family located?" required>
-              <TextInput
-                id="location"
-                value={form.location}
-                onChange={set("location")}
-              />
-            </Field>
-            <Field
-              id="know_anyone"
-              label="Do you know anyone from Latter UP?"
-              required
-            >
-              <TextInput
-                id="know_anyone"
-                value={form.know_anyone}
-                onChange={set("know_anyone")}
-              />
-            </Field>
-            <Field id="heard_about" label="How did you hear about us?" required>
-              <TextInput
-                id="heard_about"
-                value={form.heard_about}
-                onChange={set("heard_about")}
-              />
-            </Field>
           </Section>
 
-          <Section title="About You">
-            <Field
-              id="youth_count"
-              label="How many children would you be interested in having participate in our Middle & High School Age Group?"
-              required
-            >
-              <TextInput
-                id="youth_count"
-                type="number"
-                min="0"
-                value={form.youth_count}
-                onChange={set("youth_count")}
-              />
-            </Field>
-            <Field
-              id="junior_count"
-              label="How many children would you be interested in participating in our elementary-age group?"
-              required
-            >
-              <TextInput
-                id="junior_count"
-                type="number"
-                min="0"
-                value={form.junior_count}
-                onChange={set("junior_count")}
-              />
-            </Field>
-            <Field
-              id="interests"
-              label="What specifically interests you about Latter UP?"
-              required
-            >
-              <TextArea
-                id="interests"
-                value={form.interests}
-                onChange={set("interests")}
-              />
-            </Field>
-          </Section>
-
-          <Section title="Contributions">
-            <Field
-              id="contributions"
-              label="Family Contributions"
-              required
-              help={
-                <>
-                  To join the group, we invite each family to contribute in
-                  meaningful ways. What unique talents or skills do you have
-                  that could help support Latter UP's mission? Take a look at
-                  our{" "}
-                  <a
-                    href={contributionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-brand-navy underline"
-                  >
-                    contribution opportunities
-                  </a>
-                  . Are there any you'd be excited to assist with?
-                </>
-              }
-            >
-              <TextArea
-                id="contributions"
-                value={form.contributions}
-                onChange={set("contributions")}
-              />
-            </Field>
-            <Field
-              id="questions"
-              label="Are there specific questions about Latter UP that we can answer for you?"
-              help="We will keep these questions to address specifically at the open house you attend."
-            >
-              <TextArea
-                id="questions"
-                value={form.questions}
-                onChange={set("questions")}
-                rows={3}
-              />
-            </Field>
-          </Section>
+          <BuilderSections
+            sections={builder?.sections}
+            answers={form}
+            onChange={(key, value) => setForm((f) => ({ ...f, [key]: value }))}
+          />
+          <LinkedText
+            text={builder?.page_text?.closing_text}
+            className="text-sm text-brand-taupe"
+          />
 
           {error && (
             <p role="alert" className="text-sm font-semibold text-red-700">

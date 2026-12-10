@@ -91,22 +91,25 @@ function StatusPill({ status }) {
   );
 }
 
-function Answers({ answers }) {
+function Answers({ answers, formAnswers }) {
+  const asked = new Map((formAnswers ?? []).map((a) => [a.question_key, a]));
+  const show = (value) =>
+    Array.isArray(value)
+      ? value.join(", ")
+      : value === "true"
+        ? "Yes"
+        : value === "false"
+          ? "No"
+          : value || "—";
   return (
     <dl className="space-y-3">
       {Object.entries(answers ?? {}).map(([key, value]) => (
         <div key={key}>
           <dt className="text-xs font-bold uppercase tracking-wide text-brand-taupe">
-            {LABELS[key] ?? key}
+            {asked.get(key)?.prompt ?? LABELS[key] ?? key}
           </dt>
           <dd className="mt-0.5 whitespace-pre-wrap text-sm text-brand-navy">
-            {Array.isArray(value)
-              ? value.join(", ")
-              : value === "true"
-                ? "Yes"
-                : value === "false"
-                  ? "No"
-                  : value || "—"}
+            {show(value)}
           </dd>
         </div>
       ))}
@@ -685,7 +688,10 @@ function CasePanel({ caseId, calendarUrl, onClose, onChanged }) {
                   </p>
                 )}
                 <div className="mt-3">
-                  <Answers answers={a.answers} />
+                  <Answers
+                    answers={a.answers}
+                    formAnswers={a.form_answers}
+                  />{" "}
                 </div>
               </details>
             ))}
@@ -699,7 +705,10 @@ function CasePanel({ caseId, calendarUrl, onClose, onChanged }) {
                   Interest form · {formatDateTime(f.submitted_at)}
                 </summary>
                 <div className="mt-3">
-                  <Answers answers={f.answers} />
+                  <Answers
+                    answers={f.answers}
+                    formAnswers={f.form_answers}
+                  />{" "}
                 </div>
               </details>
             ))}
@@ -727,12 +736,7 @@ function LinksEditor({ links, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  const fields = [
-    ["orientation_url", "Virtual Orientation video"],
-    ["infographic_url", "Infographic"],
-    ["contributions_url", "Contributions page"],
-    ["onboarding_calendar_url", "Onboarding calendar"],
-  ];
+  const fields = [["onboarding_calendar_url", "Onboarding calendar link"]];
 
   async function save() {
     setSaving(true);
@@ -758,11 +762,12 @@ function LinksEditor({ links, onSaved }) {
       >
         <span>
           <span className="block text-lg font-extrabold text-brand-navy">
-            Admissions Links
+            Calendar Link
           </span>
           <span className="block text-sm text-brand-taupe">
-            Links shown on the public interest form and in the calendar email
-            {!links.onboarding_calendar_url && " · onboarding calendar not set"}
+            Included in the calendar email to new families
+            {!links.onboarding_calendar_url && " · not set"}. The questions and
+            links on /join are edited in Forms → Latter UP Interest Form.
           </span>
         </span>
         <ChevronDown
