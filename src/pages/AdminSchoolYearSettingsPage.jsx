@@ -29,6 +29,7 @@ import AnnualAgreementsSettings from "../components/admin/AnnualAgreementsSettin
 import { easternWallTimeToIso } from "../data/adminRegistration";
 import AnnualFeedbackSettings from "../components/admin/AnnualFeebackSettings";
 import DuesSettings from "../components/admin/DuesSettings";
+import RefundDeadlineSettings from "../components/admin/RefundDeadlineSettings";
 
 async function loadKeyMeetings() {
   const { data, error } = await supabase.rpc(
@@ -2026,6 +2027,11 @@ export default function AdminSchoolYearSettingsPage() {
               const refreshed = await loadSchoolYearSettings();
               setYears(refreshed.years);
             }}
+          />
+          <RefundDeadlineSettings
+            key={`refunds-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
           />
           <MembershipEnrollmentSettings
             key={`enrollment-${selectedYearId}`}

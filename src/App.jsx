@@ -40,6 +40,8 @@ import AdminFormResponsesPage from "./pages/AdminFormResponsesPage";
 import FormsPage from "./pages/FormsPage";
 import FormFillPage from "./pages/FormFillPage";
 import PublicFormPage from "./pages/PublicFormPage";
+import ClassPlannerPage from "./pages/ClassPlannerPage";
+import SchedulePrintPage from "./pages/SchedulePrintPage";
 
 function ProtectedShell() {
   return (
@@ -203,15 +205,7 @@ export default function App() {
         />
 
         <Route path="/classes" element={<ClassesPage />} />
-        <Route
-          path="/registration"
-          element={
-            <PlaceholderPage
-              title="Registration"
-              description="Register your students, see class limits, join waitlists, and review schedule conflicts."
-            />
-          }
-        />
+        <Route path="/registration" element={<ClassPlannerPage />} />
         <Route path="/my-classes" element={<MyClassesPage />} />
         <Route
           path="/my-classes/:classOfferingId"
@@ -250,6 +244,14 @@ export default function App() {
             <AdminRoute>
               <AdminFeedbackSummaryPrintPage />
             </AdminRoute>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/schedule/print"
+        element={
+          <ProtectedRoute>
+            <SchedulePrintPage />
           </ProtectedRoute>
         }
       />

@@ -11,7 +11,6 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import AnnouncementsPanel from "../components/dashboard/AnnouncementsPanel";
 import QuickLinksPanel from "../components/dashboard/QuickLinksPanel";
-import RegistrationOverview from "../components/dashboard/RegistrationOverview";
 import StudentSchedules from "../components/dashboard/StudentSchedules";
 import {
   emptyDashboardData,
@@ -189,12 +188,9 @@ export default function DashboardPage() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(290px,.75fr)]">
         <div className="space-y-6">
-          <RegistrationOverview
-            registration={data?.registration ?? {}}
-            membership={data?.membership ?? {}}
-          />
+          <AnnouncementsPanel announcements={data?.announcements ?? []} />
 
-          <StudentSchedules students={data?.household?.students ?? []} />
+          <StudentSchedules />
         </div>
 
         <aside className="space-y-6">
@@ -243,8 +239,6 @@ export default function DashboardPage() {
               View payments <ArrowRight size={15} />
             </Link>
           </div>
-
-          <AnnouncementsPanel announcements={data?.announcements ?? []} />
 
           <QuickLinksPanel />
         </aside>

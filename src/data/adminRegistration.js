@@ -3,22 +3,22 @@ import { supabase } from "../lib/supabase";
 const REGISTRATION_TIME_ZONE = "America/New_York";
 
 export async function loadAdminRegistrationOverview() {
-  const { data, error } = await supabase.rpc(
-    "get_admin_registration_overview",
-  );
+  const { data, error } = await supabase.rpc("get_admin_registration_overview");
 
   if (error) throw error;
-  return data ?? {
-    school_year: null,
-    program_rules: [],
-    registration_windows: [],
-    exception_counts: {
-      pending: 0,
-      approved: 0,
-      denied: 0,
-      withdrawn: 0,
-    },
-  };
+  return (
+    data ?? {
+      school_year: null,
+      program_rules: [],
+      registration_windows: [],
+      exception_counts: {
+        pending: 0,
+        approved: 0,
+        denied: 0,
+        withdrawn: 0,
+      },
+    }
+  );
 }
 
 export async function loadAdminRegistrationExceptions() {
@@ -29,8 +29,6 @@ export async function loadAdminRegistrationExceptions() {
   if (error) throw error;
   return data ?? [];
 }
-
-
 
 export async function loadAdminRegistrationWaitlists() {
   const { data, error } = await supabase.rpc(
@@ -46,17 +44,14 @@ export async function admitAdminWaitlistedStudent({
   allowOverCapacity = false,
   reason = "",
 }) {
-  const { data, error } = await supabase.rpc(
-    "admit_waitlisted_student",
-    {
-      p_waitlist_entry_id: waitlistEntryId,
-      p_allow_over_capacity: Boolean(allowOverCapacity),
-      p_reason: reason?.trim() || null,
-    },
-  );
+  const { data, error } = await supabase.rpc("admit_waitlisted_student", {
+    p_waitlist_entry_id: waitlistEntryId,
+    p_allow_over_capacity: Boolean(allowOverCapacity),
+    p_reason: reason?.trim() || null,
+  });
 
   if (error) throw error;
-  return Array.isArray(data) ? data[0] ?? null : data ?? null;
+  return Array.isArray(data) ? (data[0] ?? null) : (data ?? null);
 }
 
 export async function reviewAdminRegistrationException(
@@ -64,14 +59,11 @@ export async function reviewAdminRegistrationException(
   decision,
   reviewNotes = "",
 ) {
-  const { error } = await supabase.rpc(
-    "review_class_eligibility_exception",
-    {
-      p_exception_request_id: exceptionRequestId,
-      p_decision: decision,
-      p_review_notes: reviewNotes?.trim() || null,
-    },
-  );
+  const { error } = await supabase.rpc("review_class_eligibility_exception", {
+    p_exception_request_id: exceptionRequestId,
+    p_decision: decision,
+    p_review_notes: reviewNotes?.trim() || null,
+  });
 
   if (error) throw error;
 }
@@ -86,6 +78,7 @@ export async function createAdminRegistrationWindow(values) {
         ? easternWallTimeToIso(values.closes_at)
         : null,
       p_label: values.label?.trim() || null,
+      p_scope: values.scope || "all",
     },
   );
 
@@ -104,6 +97,7 @@ export async function updateAdminRegistrationWindow(id, values) {
         ? easternWallTimeToIso(values.closes_at)
         : null,
       p_label: values.label?.trim() || null,
+      p_scope: values.scope || "all",
     },
   );
 
@@ -112,12 +106,9 @@ export async function updateAdminRegistrationWindow(id, values) {
 }
 
 export async function deleteAdminRegistrationWindow(id) {
-  const { error } = await supabase.rpc(
-    "delete_admin_registration_window",
-    {
-      p_registration_window_id: id,
-    },
-  );
+  const { error } = await supabase.rpc("delete_admin_registration_window", {
+    p_registration_window_id: id,
+  });
 
   if (error) throw error;
 }
@@ -165,8 +156,26 @@ export function easternWallTimeToIso(value) {
 
   const sign = offsetMatch[1] === "+" ? 1 : -1;
   const offsetMinutes =
-    sign *
-    (Number(offsetMatch[2]) * 60 + Number(offsetMatch[3] || 0));
+    sign * (Number(offsetMatch[2]) * 60 + Number(offsetMatch[3] || 0));
 
   return new Date(wallUtc - offsetMinutes * 60_000).toISOString();
+}
+
+export async function loadAdminYearLongOfferings(schoolYearId = null) {
+  const { data, error } = await supabase.rpc("get_admin_year_long_offerings", {
+    p_school_year_id: schoolYearId,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function setAdminOfferingSpringRegistration(offeringId, open) {
+  const { error } = await supabase.rpc(
+    "set_admin_offering_spring_registration",
+    {
+      p_class_offering_id: offeringId,
+      p_open: open,
+    },
+  );
+  if (error) throw error;
 }

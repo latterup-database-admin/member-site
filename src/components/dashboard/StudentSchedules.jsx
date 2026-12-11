@@ -1,92 +1,148 @@
-import { BookOpen, CalendarClock } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { CalendarClock, Printer } from 'lucide-react'
 import DashboardCard from './DashboardCard'
+import { SchedulePrintOverlay } from '../../pages/SchedulePrintPage'
+import { loadClassPlans } from '../../data/classPlans'
+import { periodLabel } from '../../data/classes'
+import WeeklySchedule, {
+  ClassListTable,
+  defaultTerm,
+  inTerm,
+  termsFor,
+} from '../classes/WeeklySchedule'
 
-export default function StudentSchedules({ students = [] }) {
+// Registered classes only (no planned or waitlisted classes).
+export default function StudentSchedules() {
+  const [students, setStudents] = useState(null)
+  const [yearName, setYearName] = useState('')
+  const [calendar, setCalendar] = useState([])
+  const [studentId, setStudentId] = useState(null)
+  const [term, setTerm] = useState(null)
+  const [error, setError] = useState('')
+  const [printing, setPrinting] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    loadClassPlans(null, { currentYear: true })
+      .then((data) => {
+        if (!active) return
+        const list = data?.students ?? []
+        setStudents(list)
+        setYearName(data?.school_year?.name ?? '')
+        setCalendar(data?.calendar_periods ?? [])
+        setStudentId(list.find((s) => s.enrolled.length)?.id ?? list[0]?.id ?? null)
+      })
+      .catch((e) => active && setError(e.message))
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const student = students?.find((s) => s.id === studentId)
+  const classes = useMemo(
+    () => (student?.enrolled ?? []).map((c) => ({ ...c, kind: 'enrolled' })),
+    [student],
+  )
+  const terms = useMemo(() => termsFor(classes, student?.member_type), [classes, student])
+  // Default: the first term that hasn't ended (same rule as the printable schedule).
+  const activeTerm = terms.includes(term) ? term : defaultTerm(terms, classes, yearName, calendar, student?.member_type)
+
   return (
     <DashboardCard>
       <div className="flex items-center justify-between gap-3 border-b border-brand-sand/25 p-5 sm:p-6">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-[0.17em] text-brand-sky">
-            My family
-          </p>
-
-          <h2 className="brand-title mt-1 text-2xl text-brand-navy">
-            Student schedules
-          </h2>
+          <p className="text-xs font-extrabold uppercase tracking-[0.17em] text-brand-sky">My family</p>
+          <h2 className="brand-title mt-1 text-2xl text-brand-navy">Student schedules</h2>
         </div>
-
         <CalendarClock className="text-brand-gold" />
       </div>
 
-      <div className="divide-y divide-brand-sand/25">
-        {students.length === 0 ? (
-          <div className="p-6 text-sm text-brand-taupe">
-            No student enrollments are showing for the current school year yet.
-          </div>
-        ) : (
-          students.map((student) => {
-            const classes = student?.classes ?? []
+      <div className="p-5 sm:p-6">
+        {error && <p className="text-sm font-semibold text-red-700">{error}</p>}
+        {!error && students === null && <p className="text-sm text-brand-taupe">Loading…</p>}
+        {students?.length === 0 && (
+          <p className="text-sm text-brand-taupe">There are no Junior or Youth students on your account.</p>
+        )}
 
-            return (
-              <div key={student.id} className="p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="brand-title text-xl text-brand-navy">
-                      {student.name}
-                    </h3>
-
+        {student && (
+          <>
+            {/* Student tabs */}
+            {students.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {students.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => { setStudentId(s.id); setTerm(null) }}
+                    className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                      s.id === studentId
+                        ? 'bg-brand-navy text-white'
+                        : 'bg-white text-brand-navy ring-1 ring-brand-sand hover:bg-brand-sand/20'
+                    }`}
+                  >
+                    {s.is_self ? 'Me' : s.first_name}
                     <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider ${
-                        student.memberType === 'Junior'
-                          ? 'bg-brand-junior/15 text-[#aa413e]'
-                          : 'bg-brand-sky/25 text-brand-navy'
+                      className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                        s.member_type === 'junior' ? 'bg-brand-junior/15 text-[#aa413e]' : 'bg-brand-sky/25 text-brand-navy'
                       }`}
                     >
-                      {student.memberType}
+                      {s.member_type}
                     </span>
-                  </div>
+                  </button>
+                ))}
+              </div>
+            )}
 
-                  <span className="text-sm font-bold text-brand-taupe">
-                    {student.classSummary}
-                  </span>
+            {classes.length === 0 ? (
+              <p className="mt-4 text-sm text-brand-taupe">
+                {student.first_name} isn't registered for any classes this school year yet.{' '}
+                <Link to="/classes" className="font-semibold text-brand-navy underline">Browse classes</Link>
+              </p>
+            ) : (
+              <>
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setPrinting(true)}
+                    className="btn-secondary inline-flex items-center gap-2 !px-3 !py-1.5 text-sm"
+                  >
+                    <Printer size={15} /> Print / Save PDF
+                  </button>
                 </div>
 
-                {classes.length > 0 && (
-                  <div className="mt-3 grid gap-2 md:grid-cols-2">
-                    {classes.map((classItem, index) => (
-                      <div
-                        key={`${student.id}-${index}`}
-                        className="rounded-xl border border-brand-sand/35 bg-stone-50 p-3"
+                {/* Term tabs */}
+                {terms.length > 1 && (
+                  <div className="mt-4 flex flex-wrap gap-1 rounded-lg bg-brand-sand/15 p-1 sm:inline-flex">
+                    {terms.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTerm(t)}
+                        className={`rounded-md px-3 py-1 text-sm font-semibold ${
+                          t === activeTerm ? 'bg-white text-brand-navy shadow-sm' : 'text-brand-taupe hover:text-brand-navy'
+                        }`}
                       >
-                        <div className="flex gap-2">
-                          <BookOpen
-                            size={16}
-                            className="mt-0.5 shrink-0 text-brand-sky"
-                          />
-
-                          <div>
-                            <p className="font-extrabold text-brand-navy">
-                              {classItem.name}
-                            </p>
-
-                            <p className="mt-0.5 text-xs font-semibold text-brand-taupe">
-                              {classItem.period}
-                            </p>
-
-                            <p className="mt-1 text-sm text-brand-taupe">
-                              {classItem.schedule}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                        {periodLabel(t)}
+                      </button>
                     ))}
                   </div>
                 )}
-              </div>
-            )
-          })
+
+                <WeeklySchedule classes={classes.filter((c) => inTerm(c, activeTerm))} />
+
+                {/* Classes in the term being shown */}
+                <div className="mt-5">
+                  <ClassListTable classes={classes} show={(p) => p === activeTerm} />
+                </div>
+              </>
+            )}
+          </>
         )}
       </div>
+      {printing && student && (
+        <SchedulePrintOverlay studentId={student.id} onClose={() => setPrinting(false)} />
+      )}
     </DashboardCard>
   )
 }

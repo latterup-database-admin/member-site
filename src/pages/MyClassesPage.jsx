@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, ChevronRight, GraduationCap, Loader2, Users } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronRight,
+  GraduationCap,
+  Loader2,
+  Users,
+} from "lucide-react";
 import { loadMyTeacherClasses } from "../data/teacherClasses";
+import { formatClassMeetingRow } from "../lib/classTime";
 
 export default function MyClassesPage() {
   const [classes, setClasses] = useState([]);
@@ -15,12 +22,15 @@ export default function MyClassesPage() {
         const rows = await loadMyTeacherClasses();
         if (active) setClasses(rows);
       } catch (err) {
-        if (active) setError(err?.message || "Your classes could not be loaded.");
+        if (active)
+          setError(err?.message || "Your classes could not be loaded.");
       } finally {
         if (active) setLoading(false);
       }
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   if (loading) {
@@ -42,7 +52,8 @@ export default function MyClassesPage() {
         <div>
           <h1 className="brand-title text-3xl text-brand-navy">My Classes</h1>
           <p className="mt-1 max-w-3xl text-sm leading-relaxed text-brand-taupe">
-            View rosters, waitlists, and eligibility exception requests for the classes you teach.
+            View rosters, waitlists, and eligibility exception requests for the
+            classes you teach.
           </p>
         </div>
       </header>
@@ -61,9 +72,12 @@ export default function MyClassesPage() {
           <div className="flex items-start gap-3">
             <Users size={21} className="mt-0.5 text-brand-gold" />
             <div>
-              <h2 className="font-extrabold text-brand-navy">No current classes assigned</h2>
+              <h2 className="font-extrabold text-brand-navy">
+                No current classes assigned
+              </h2>
               <p className="mt-1 text-sm text-brand-taupe">
-                Classes will appear here when you are assigned as an instructor for a current-year offering.
+                Classes will appear here when you are assigned as an instructor
+                for a current-year offering.
               </p>
             </div>
           </div>
@@ -81,22 +95,42 @@ export default function MyClassesPage() {
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
-                    {[titleCase(classItem.program), formatPeriod(classItem.offering_period)].filter(Boolean).join(" · ")}
+                    {[
+                      titleCase(classItem.program),
+                      formatPeriod(classItem.offering_period),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
-                  <h2 className="mt-1 text-lg font-extrabold text-brand-navy">{classItem.title}</h2>
+                  <h2 className="mt-1 text-lg font-extrabold text-brand-navy">
+                    {classItem.title}
+                  </h2>
                   <div className="mt-2 text-xs leading-relaxed text-brand-taupe">
                     {formatMeetings(classItem.meetings ?? [])}
                   </div>
                 </div>
-                <ChevronRight size={20} className="mt-1 shrink-0 text-brand-taupe" />
+                <ChevronRight
+                  size={20}
+                  className="mt-1 shrink-0 text-brand-taupe"
+                />
               </div>
 
               <div className="mt-4 flex flex-wrap gap-2 border-t border-brand-sand/25 pt-4">
-                <CountPill value={classItem.enrolled_count ?? 0} label="enrolled" />
-                <CountPill value={classItem.waitlist_count ?? 0} label="waiting" />
+                <CountPill
+                  value={classItem.enrolled_count ?? 0}
+                  label="enrolled"
+                />
+                <CountPill
+                  value={classItem.waitlist_count ?? 0}
+                  label="waiting"
+                />
                 <CountPill
                   value={classItem.pending_exception_count ?? 0}
-                  label={(classItem.pending_exception_count ?? 0) === 1 ? "exception" : "exceptions"}
+                  label={
+                    (classItem.pending_exception_count ?? 0) === 1
+                      ? "exception"
+                      : "exceptions"
+                  }
                   emphasis={(classItem.pending_exception_count ?? 0) > 0}
                 />
               </div>
@@ -110,7 +144,9 @@ export default function MyClassesPage() {
 
 function CountPill({ value, label, emphasis = false }) {
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${emphasis ? "bg-brand-gold/15 text-brand-navy" : "bg-brand-sand/10 text-brand-taupe"}`}>
+    <span
+      className={`rounded-full px-2.5 py-1 text-xs font-bold ${emphasis ? "bg-brand-gold/15 text-brand-navy" : "bg-brand-sand/10 text-brand-taupe"}`}
+    >
       {value} {label}
     </span>
   );
@@ -131,19 +167,13 @@ function formatPeriod(value) {
 
 function formatMeetings(meetings) {
   if (!meetings.length) return "Schedule TBD";
-  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  return meetings.map((meeting) => {
-    const day = days[Number(meeting.day_of_week)] ?? "";
-    const [hourText = "0", minute = "00"] = String(meeting.start_time || "").split(":");
-    let hour = Number(hourText);
-    if (Number.isNaN(hour)) return day;
-    const suffix = hour >= 12 ? "PM" : "AM";
-    hour = hour % 12 || 12;
-    const zone = meeting.timezone === "America/New_York" ? "ET" : "";
-    return [day, `${hour}:${minute} ${suffix}`, zone].filter(Boolean).join(" ");
-  }).join(" · ");
+  return meetings
+    .map((meeting) => formatClassMeetingRow(meeting, { shortDays: true }))
+    .join(" · ");
 }
 
 function titleCase(value) {
-  return String(value || "").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return String(value || "")
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

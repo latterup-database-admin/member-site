@@ -1,34 +1,16 @@
-import {
-  ExternalLink,
-  FileText,
-  PlayCircle,
-  X,
-} from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import {
-  formatMeeting,
-  periodLabel,
-} from "../../data/classes";
-import RegistrationPanel from "./RegistrationPanel";
+import { ExternalLink, FileText, PlayCircle, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { formatMeeting, periodLabel } from "../../data/classes";
+import { ClassActionButton } from "./ClassActionDialog";
 
-export default function ClassDetailDrawer({
-  offering,
-  onClose,
-}) {
+export default function ClassDetailDrawer({ offering, onClose }) {
   const offerings = useMemo(() => {
     if (!offering) return [];
 
-    return offering.offerings?.length
-      ? offering.offerings
-      : [offering];
+    return offering.offerings?.length ? offering.offerings : [offering];
   }, [offering]);
 
-  const [selectedOfferingId, setSelectedOfferingId] =
-    useState(null);
+  const [selectedOfferingId, setSelectedOfferingId] = useState(null);
 
   useEffect(() => {
     if (!offering) {
@@ -36,8 +18,7 @@ export default function ClassDetailDrawer({
       return;
     }
 
-    const firstOffering =
-      offering.offerings?.[0] ?? offering;
+    const firstOffering = offering.offerings?.[0] ?? offering;
 
     setSelectedOfferingId(firstOffering.id);
   }, [offering]);
@@ -45,21 +26,16 @@ export default function ClassDetailDrawer({
   if (!offering) return null;
 
   const selectedOffering =
-    offerings.find(
-      (item) => item.id === selectedOfferingId,
-    ) ?? offerings[0];
+    offerings.find((item) => item.id === selectedOfferingId) ?? offerings[0];
 
   const instructors =
-    offering.instructors
-      ?.map((instructor) => instructor.name)
-      .join(", ") ||
+    offering.instructors?.map((instructor) => instructor.name).join(", ") ||
     selectedOffering?.instructors
       ?.map((instructor) => instructor.name)
       .join(", ") ||
     "Instructor TBD";
 
-  const multipleOfferings =
-    offerings.length > 1;
+  const multipleOfferings = offerings.length > 1;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -73,9 +49,7 @@ export default function ClassDetailDrawer({
       <aside className="relative h-full w-full max-w-xl overflow-y-auto bg-white shadow-2xl">
         <div
           className={`h-2 ${
-            offering.program === "junior"
-              ? "bg-brand-junior"
-              : "bg-brand-sky"
+            offering.program === "junior" ? "bg-brand-junior" : "bg-brand-sky"
           }`}
         />
 
@@ -102,30 +76,17 @@ export default function ClassDetailDrawer({
 
         <div className="space-y-6 p-5 sm:p-6">
           <div className="flex flex-wrap gap-2">
-            <Pill>
-              {offering.program === "junior"
-                ? "Junior"
-                : "Youth"}
-            </Pill>
+            <Pill>{offering.program === "junior" ? "Junior" : "Youth"}</Pill>
 
-            {getAvailablePeriods(offering).map(
-              (period) => (
-                <Pill key={period}>
-                  {periodLabel(period)}
-                </Pill>
-              ),
+            {getAvailablePeriods(offering).map((period) => (
+              <Pill key={period}>{periodLabel(period)}</Pill>
+            ))}
+
+            {!multipleOfferings && offering.catalogGroup && (
+              <Pill>{offering.catalogGroup}</Pill>
             )}
 
-            {!multipleOfferings &&
-              offering.catalogGroup && (
-                <Pill>
-                  {offering.catalogGroup}
-                </Pill>
-              )}
-
-            {offering.category && (
-              <Pill>{offering.category}</Pill>
-            )}
+            {offering.category && <Pill>{offering.category}</Pill>}
           </div>
 
           <section>
@@ -134,77 +95,34 @@ export default function ClassDetailDrawer({
             </h2>
 
             <p className="mt-2 whitespace-pre-line text-sm leading-7 text-brand-taupe">
-              {offering.description ||
-                "Class description coming soon."}
+              {offering.description || "Class description coming soon."}
             </p>
           </section>
 
           {multipleOfferings && (
             <section>
-              <h2 className="brand-title text-lg text-brand-navy">
-                Choose an offering
-              </h2>
-
-              <p className="mt-1 text-sm text-brand-taupe">
-                Select the session you want to
-                review or register for.
-              </p>
-
-              <div className="mt-3 grid gap-2">
+              <h2 className="brand-title text-lg text-brand-navy">Sessions</h2>
+              <div
+                className="mt-2 flex flex-wrap gap-1.5"
+                role="tablist"
+                aria-label="Sessions"
+              >
                 {offerings.map((item) => {
-                  const selected =
-                    item.id ===
-                    selectedOffering?.id;
-
+                  const selected = item.id === selectedOffering?.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() =>
-                        setSelectedOfferingId(
-                          item.id,
-                        )
-                      }
-                      className={`focus-ring rounded-xl border px-4 py-3 text-left transition ${
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setSelectedOfferingId(item.id)}
+                      className={`focus-ring rounded-full border px-3 py-1 text-xs font-bold transition ${
                         selected
                           ? "border-brand-navy bg-brand-navy text-white"
-                          : "border-brand-sand/45 bg-stone-50 text-brand-navy hover:border-brand-sky"
+                          : "border-brand-sand/60 bg-white text-brand-navy hover:border-brand-sky"
                       }`}
                     >
-                      <p className="font-extrabold">
-                        {offeringChoiceLabel(
-                          item,
-                          offerings,
-                        )}
-                      </p>
-
-                      {item.meetings?.length >
-                        0 && (
-                        <p
-                          className={`mt-1 text-xs font-semibold ${
-                            selected
-                              ? "text-white/75"
-                              : "text-brand-taupe"
-                          }`}
-                        >
-                          {item.meetings
-                            .map(formatMeeting)
-                            .join(" · ")}
-                        </p>
-                      )}
-
-                      {item.scheduleMode ===
-                        "flexible" && (
-                        <p
-                          className={`mt-1 text-xs font-semibold ${
-                            selected
-                              ? "text-white/75"
-                              : "text-brand-taupe"
-                          }`}
-                        >
-                          Flexible / anytime
-                        </p>
-                      )}
+                      {offeringChoiceLabel(item, offerings)}
                     </button>
                   );
                 })}
@@ -215,18 +133,13 @@ export default function ClassDetailDrawer({
           {selectedOffering && (
             <>
               <section className="grid gap-3 rounded-2xl border border-brand-sand/40 bg-stone-50 p-4 sm:grid-cols-2">
-                <Detail
-                  label="Instructor"
-                  value={instructors}
-                />
+                <Detail label="Instructor" value={instructors} />
 
                 <Detail
                   label="Fee"
                   value={
                     selectedOffering.fee > 0
-                      ? `$${selectedOffering.fee.toFixed(
-                          2,
-                        )}`
+                      ? `$${selectedOffering.fee.toFixed(2)}`
                       : "No class fee"
                   }
                 />
@@ -236,25 +149,19 @@ export default function ClassDetailDrawer({
                   value={
                     selectedOffering.isFull
                       ? "Full — waitlist available"
-                      : availabilityText(
-                          selectedOffering,
-                        )
+                      : availabilityText(selectedOffering)
                   }
                 />
 
                 <Detail
                   label="Term / Session"
-                  value={periodLabel(
-                    selectedOffering.offeringPeriod,
-                  )}
+                  value={periodLabel(selectedOffering.offeringPeriod)}
                 />
 
                 {selectedOffering.catalogGroup && (
                   <Detail
                     label="Age range"
-                    value={
-                      selectedOffering.catalogGroup
-                    }
+                    value={selectedOffering.catalogGroup}
                   />
                 )}
               </section>
@@ -265,31 +172,22 @@ export default function ClassDetailDrawer({
                 </h2>
 
                 <div className="mt-2 space-y-2">
-                  {selectedOffering.scheduleMode ===
-                  "flexible" ? (
+                  {selectedOffering.scheduleMode === "flexible" ? (
                     <div className="rounded-xl border border-brand-sky/35 bg-brand-sky/10 px-4 py-3 text-sm font-semibold text-brand-navy">
-                      Flexible / anytime — this
-                      class does not have a fixed
+                      Flexible / anytime — this class does not have a fixed
                       weekly meeting time.
                     </div>
-                  ) : selectedOffering.meetings
-                      ?.length ? (
-                    selectedOffering.meetings.map(
-                      (meeting, index) => (
-                        <div
-                          key={`${meeting.dayOfWeek}-${meeting.startTime}-${index}`}
-                          className="rounded-xl border border-brand-sand/35 px-4 py-3 text-sm font-semibold text-brand-navy"
-                        >
-                          {formatMeeting(
-                            meeting,
-                          )}
-                        </div>
-                      ),
-                    )
+                  ) : selectedOffering.meetings?.length ? (
+                    selectedOffering.meetings.map((meeting, index) => (
+                      <div
+                        key={`${meeting.dayOfWeek}-${meeting.startTime}-${index}`}
+                        className="rounded-xl border border-brand-sand/35 px-4 py-3 text-sm font-semibold text-brand-navy"
+                      >
+                        {formatMeeting(meeting)}
+                      </div>
+                    ))
                   ) : (
-                    <p className="text-sm text-brand-taupe">
-                      Schedule TBD
-                    </p>
+                    <p className="text-sm text-brand-taupe">Schedule TBD</p>
                   )}
                 </div>
               </section>
@@ -301,9 +199,7 @@ export default function ClassDetailDrawer({
                   </h2>
 
                   <p className="mt-2 text-sm leading-6 text-brand-taupe">
-                    {
-                      selectedOffering.prerequisites
-                    }
+                    {selectedOffering.prerequisites}
                   </p>
                 </section>
               )}
@@ -318,9 +214,7 @@ export default function ClassDetailDrawer({
                   <div className="mt-3 flex flex-wrap gap-2">
                     {selectedOffering.syllabusUrl && (
                       <ResourceLink
-                        href={
-                          selectedOffering.syllabusUrl
-                        }
+                        href={selectedOffering.syllabusUrl}
                         icon={FileText}
                       >
                         View syllabus
@@ -329,9 +223,7 @@ export default function ClassDetailDrawer({
 
                     {selectedOffering.introVideoUrl && (
                       <ResourceLink
-                        href={
-                          selectedOffering.introVideoUrl
-                        }
+                        href={selectedOffering.introVideoUrl}
                         icon={PlayCircle}
                       >
                         Watch intro video
@@ -341,10 +233,7 @@ export default function ClassDetailDrawer({
                 </section>
               )}
 
-              <RegistrationPanel
-                key={selectedOffering.id}
-                offering={selectedOffering}
-              />
+              <ClassActionButton course={offering} offerings={offerings} />
             </>
           )}
         </div>
@@ -368,18 +257,12 @@ function Detail({ label, value }) {
         {label}
       </p>
 
-      <p className="mt-1 font-extrabold text-brand-navy">
-        {value}
-      </p>
+      <p className="mt-1 font-extrabold text-brand-navy">{value}</p>
     </div>
   );
 }
 
-function ResourceLink({
-  href,
-  icon: Icon,
-  children,
-}) {
+function ResourceLink({ href, icon: Icon, children }) {
   return (
     <a
       href={href}
@@ -406,18 +289,11 @@ function getAvailablePeriods(offering) {
   return [];
 }
 
-function offeringChoiceLabel(
-  offering,
-  allOfferings,
-) {
-  const base =
-    periodLabel(offering.offeringPeriod) ||
-    "Offering";
+function offeringChoiceLabel(offering, allOfferings) {
+  const base = periodLabel(offering.offeringPeriod) || "Offering";
 
   const samePeriod = allOfferings.filter(
-    (item) =>
-      item.offeringPeriod ===
-      offering.offeringPeriod,
+    (item) => item.offeringPeriod === offering.offeringPeriod,
   );
 
   if (samePeriod.length === 1) {
@@ -431,14 +307,10 @@ function offeringChoiceLabel(
   }
 
   if (offering.meetings?.[0]) {
-    details.push(
-      formatMeeting(offering.meetings[0]),
-    );
+    details.push(formatMeeting(offering.meetings[0]));
   }
 
-  return details.length
-    ? `${base} — ${details.join(" · ")}`
-    : base;
+  return details.length ? `${base} — ${details.join(" · ")}` : base;
 }
 
 function availabilityText(offering) {
@@ -447,17 +319,12 @@ function availabilityText(offering) {
   }
 
   return `${offering.seatsRemaining} ${
-    offering.seatsRemaining === 1
-      ? "seat"
-      : "seats"
+    offering.seatsRemaining === 1 ? "seat" : "seats"
   } available`;
 }
 
 function ageText(offering) {
-  if (
-    offering.minimumAge !== null &&
-    offering.maximumAge !== null
-  ) {
+  if (offering.minimumAge !== null && offering.maximumAge !== null) {
     return `Recommended ages ${offering.minimumAge}–${offering.maximumAge}.`;
   }
 
@@ -469,8 +336,5 @@ function ageText(offering) {
     return `Recommended through age ${offering.maximumAge}.`;
   }
 
-  return (
-    offering.catalogGroup ||
-    "See catalog grouping for guidance."
-  );
+  return offering.catalogGroup || "See catalog grouping for guidance.";
 }

@@ -1,5 +1,6 @@
 import { Clock3 } from "lucide-react";
-import { periodLabel } from "../../data/classes";
+import { sessionsLabel } from "./WeeklySchedule";
+import { userIsOnClassTime, zoneLongName } from "../../lib/classTime";
 
 export default function ClassCatalogCalendar({ offerings, onOpen }) {
   const flexible = offerings.filter(
@@ -62,90 +63,98 @@ export default function ClassCatalogCalendar({ offerings, onOpen }) {
       )}
 
       {entries.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-brand-sand/45 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <div
-              className="min-w-[850px]"
-              style={{
-                display: "grid",
-                gridTemplateColumns: `90px repeat(${days.length}, minmax(160px, 1fr))`,
-              }}
-            >
-              <div className="border-b border-r border-brand-sand/35 bg-stone-50" />
+        <>
+          <p className="text-xs font-semibold text-brand-taupe">
+            Times are in your time zone ({zoneLongName()}).
+            {!userIsOnClassTime() && " Open a class to see its Eastern time."}
+          </p>
+          <section className="overflow-hidden rounded-2xl border border-brand-sand/45 bg-white shadow-sm">
+            <div className="overflow-x-auto">
+              <div
+                className="min-w-[850px]"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: `90px repeat(${days.length}, minmax(160px, 1fr))`,
+                }}
+              >
+                <div className="border-b border-r border-brand-sand/35 bg-stone-50" />
 
-              {days.map((day) => (
-                <div
-                  key={day}
-                  className="border-b border-r border-brand-sand/35 bg-stone-50 px-3 py-3 text-center text-sm font-extrabold text-brand-navy last:border-r-0"
-                >
-                  {dayLabel(day)}
-                </div>
-              ))}
+                {days.map((day) => (
+                  <div
+                    key={day}
+                    className="border-b border-r border-brand-sand/35 bg-stone-50 px-3 py-3 text-center text-sm font-extrabold text-brand-navy last:border-r-0"
+                  >
+                    {dayLabel(day)}
+                  </div>
+                ))}
 
-              {hours.flatMap((hour) => [
-                <div
-                  key={`label-${hour}`}
-                  className="border-b border-r border-brand-sand/30 bg-stone-50 px-2 py-3 text-right text-xs font-bold text-brand-taupe"
-                >
-                  {formatHour(hour)}
-                </div>,
+                {hours.flatMap((hour) => [
+                  <div
+                    key={`label-${hour}`}
+                    className="border-b border-r border-brand-sand/30 bg-stone-50 px-2 py-3 text-right text-xs font-bold text-brand-taupe"
+                  >
+                    {formatHour(hour)}
+                  </div>,
 
-                ...days.map((day) => {
-                  const classes = entries
-                    .filter(({ meeting }) => {
-                      const meetingHour = Number(
-                        String(meeting.startTime).split(":")[0],
+                  ...days.map((day) => {
+                    const classes = entries
+                      .filter(({ meeting }) => {
+                        const meetingHour = Number(
+                          String(meeting.startTime).split(":")[0],
+                        );
+
+                        return (
+                          meeting.dayOfWeek === day && meetingHour === hour
+                        );
+                      })
+                      .sort((a, b) =>
+                        String(a.meeting.startTime).localeCompare(
+                          String(b.meeting.startTime),
+                        ),
                       );
 
-                      return meeting.dayOfWeek === day && meetingHour === hour;
-                    })
-                    .sort((a, b) =>
-                      String(a.meeting.startTime).localeCompare(
-                        String(b.meeting.startTime),
-                      ),
-                    );
-
-                  return (
-                    <div
-                      key={`${hour}-${day}`}
-                      className="min-h-24 space-y-2 border-b border-r border-brand-sand/30 p-2 last:border-r-0"
-                    >
-                      {classes.map(({ course, meeting, periods }) => (
-                        <button
-                          key={`${course.id}-${day}-${meeting.startTime}`}
-                          type="button"
-                          onClick={() => onOpen(course)}
-                          className={`focus-ring w-full rounded-lg border-l-4 bg-stone-50 p-2 text-left transition hover:bg-brand-sky/10 ${calendarAudienceBorder(
-                            course,
-                          )}`}
-                        >
-                          <p className="text-[11px] font-bold text-brand-taupe">
-                            {formatTime(meeting.startTime)}
-                          </p>
-
-                          <p className="mt-0.5 text-xs font-extrabold leading-tight text-brand-navy">
-                            {course.title}
-                          </p>
-
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            <CalendarAudienceBadge course={course} />
-                            <CalendarTypeBadge category={course.category} />
-                          </div>
-
-                          {periods.length > 0 && (
-                            <p className="mt-1 text-[10px] font-bold leading-tight text-brand-taupe">
-                              {periods.map(periodLabel).join(" · ")}s
+                    return (
+                      <div
+                        key={`${hour}-${day}`}
+                        className="min-h-24 space-y-2 border-b border-r border-brand-sand/30 p-2 last:border-r-0"
+                      >
+                        {classes.map(({ course, meeting, periods }) => (
+                          <button
+                            key={`${course.id}-${day}-${meeting.startTime}`}
+                            type="button"
+                            onClick={() => onOpen(course)}
+                            className={`focus-ring w-full rounded-lg border-l-4 bg-stone-50 p-2 text-left transition hover:bg-brand-sky/10 ${calendarAudienceBorder(
+                              course,
+                            )}`}
+                          >
+                            <p className="text-[11px] font-bold text-brand-taupe">
+                              {formatTime(meeting.startTime)}
                             </p>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  );
-                }),
-              ])}
+
+                            <p className="mt-0.5 text-xs font-extrabold leading-tight text-brand-navy">
+                              {course.title}
+                            </p>
+
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              <CalendarAudienceBadge course={course} />
+                              <CalendarTypeBadge category={course.category} />
+                            </div>
+
+                            {periods.length > 0 && (
+                              <p className="mt-1 text-[10px] font-bold leading-tight text-brand-taupe">
+                                {sessionsLabel(periods)}
+                              </p>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  }),
+                ])}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </>
       )}
     </div>
   );

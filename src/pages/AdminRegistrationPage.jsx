@@ -26,12 +26,14 @@ import {
   admitAdminWaitlistedStudent,
   updateAdminRegistrationWindow,
 } from "../data/adminRegistration";
+import SpringRegistrationClasses from "../components/admin/SpringRegistrationClasses";
 
 const EMPTY_WINDOW = {
   program: "junior",
   opens_at: "",
   closes_at: "",
   label: "",
+  scope: "all",
 };
 
 export default function AdminRegistrationPage() {
@@ -41,8 +43,7 @@ export default function AdminRegistrationPage() {
   const canApproveExceptions =
     hasPermission("admin.registration.approve") ||
     hasPermission("admin.classes.approve");
-  const canManageWaitlist =
-    canManage || hasPermission("admin.classes.approve");
+  const canManageWaitlist = canManage || hasPermission("admin.classes.approve");
 
   if (!canView) {
     return (
@@ -64,7 +65,11 @@ export default function AdminRegistrationPage() {
   );
 }
 
-function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitlist }) {
+function RegistrationWorkspace({
+  canManage,
+  canApproveExceptions,
+  canManageWaitlist,
+}) {
   const [overview, setOverview] = useState(null);
   const [exceptions, setExceptions] = useState([]);
   const [waitlists, setWaitlists] = useState([]);
@@ -151,12 +156,16 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
     return map;
   }, [overview]);
 
-  const sharedWindow = useMemo(() => {
+  // One row per shared period (the Junior half stands in for the pair).
+  const periods = useMemo(() => {
     const rows = overview?.registration_windows ?? [];
-    return (
-      rows.find((row) => row.program === "junior") ||
-      rows.find((row) => row.program === "youth") ||
-      null
+    const byGroup = new Map();
+    for (const row of rows) {
+      const key = row.period_group_id || row.id;
+      if (!byGroup.has(key) || row.program === "junior") byGroup.set(key, row);
+    }
+    return [...byGroup.values()].sort((a, b) =>
+      String(a.opens_at).localeCompare(String(b.opens_at)),
     );
   }, [overview]);
 
@@ -178,6 +187,7 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
       opens_at: toDateTimeLocal(row.opens_at),
       closes_at: toDateTimeLocal(row.closes_at),
       label: row.label || "",
+      scope: row.scope || "all",
     });
     setSaveError("");
     setDrawerOpen(true);
@@ -245,7 +255,6 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
     }
   }
 
-
   async function handleExceptionReview(request, decision, reviewNotes) {
     if (!canApproveExceptions || request.status !== "pending") return;
 
@@ -253,11 +262,7 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
     setExceptionActionError("");
 
     try {
-      await reviewAdminRegistrationException(
-        request.id,
-        decision,
-        reviewNotes,
-      );
+      await reviewAdminRegistrationException(request.id, decision, reviewNotes);
 
       const [data, exceptionRows, waitlistRows] = await Promise.all([
         loadAdminRegistrationOverview(),
@@ -327,7 +332,10 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
         <ReturnLink />
         <div className="rounded-2xl border border-brand-junior/30 bg-white p-6 shadow-sm">
           <div className="flex items-start gap-3">
-            <AlertCircle size={20} className="mt-0.5 shrink-0 text-brand-junior" />
+            <AlertCircle
+              size={20}
+              className="mt-0.5 shrink-0 text-brand-junior"
+            />
             <div>
               <h1 className="brand-title text-2xl text-brand-navy">
                 Registration
@@ -360,7 +368,7 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
                   Registration
                 </h1>
                 <p className="mt-1 max-w-3xl text-sm leading-relaxed text-brand-taupe">
-                  Review the shared registration window, eligibility exceptions, and
+                  Review registration periods, eligibility exceptions, and
                   active class waitlists for{" "}
                   <span className="font-bold text-brand-navy">
                     {overview?.school_year?.name || "the current school year"}
@@ -370,14 +378,14 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
               </div>
             </div>
 
-            {canManage && !sharedWindow && (
+            {canManage && (
               <button
                 type="button"
                 onClick={openNewWindow}
                 className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
               >
                 <Plus size={16} />
-                Add Registration Window
+                Add Registration Period
               </button>
             )}
           </div>
@@ -392,55 +400,17 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
         <section>
           <div className="mb-3">
             <h2 className="text-lg font-extrabold text-brand-navy">
-              Registration window
+              Registration periods
             </h2>
             <p className="mt-1 text-sm text-brand-taupe">
-              One shared window applies to both Junior and Youth registration.
+              Each period applies to both Junior and Youth.{" "}
+              <strong>All classes</strong> opens every class for the year;{" "}
+              <strong>Spring classes</strong> opens spring classes plus the
+              year-long classes turned on below.
             </p>
           </div>
 
-          {sharedWindow ? (
-            <div className="rounded-2xl border border-brand-sand/40 bg-white p-5 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <div className="font-extrabold text-brand-navy">
-                    {sharedWindow.label || "Registration"}
-                  </div>
-                  <div className="mt-1 text-sm leading-relaxed text-brand-taupe">
-                    Opens {formatDateTime(sharedWindow.opens_at)}
-                    {" · "}
-                    {sharedWindow.closes_at
-                      ? `Closes ${formatDateTime(sharedWindow.closes_at)}`
-                      : "No automatic close"}
-                  </div>
-                  <div className="mt-2 text-xs text-brand-taupe">
-                    Applies to Junior and Youth.
-                  </div>
-                </div>
-
-                {canManage && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => openEditWindow(sharedWindow)}
-                      className="focus-ring rounded-lg p-2 text-brand-taupe hover:bg-brand-sand/10 hover:text-brand-navy"
-                      aria-label="Edit registration window"
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(sharedWindow)}
-                      className="focus-ring rounded-lg p-2 text-brand-taupe hover:bg-brand-sand/10 hover:text-brand-junior"
-                      aria-label="Delete registration window"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
+          {periods.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-brand-sand/60 bg-brand-sand/5 p-6">
               <div className="flex items-start gap-3">
                 <CalendarClock
@@ -449,28 +419,97 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
                 />
                 <div>
                   <h3 className="font-extrabold text-brand-navy">
-                    No registration window configured
+                    No registration periods yet
                   </h3>
                   <p className="mt-1 max-w-2xl text-sm leading-relaxed text-brand-taupe">
-                    A single registration window can be set for the current school year
-                    and will apply to both Junior and Youth.
+                    Add the late spring/summer period (All classes) and the
+                    fall/winter period (Spring classes).
                   </p>
-
-                  {canManage && (
-                    <button
-                      type="button"
-                      onClick={openNewWindow}
-                      className="focus-ring mt-4 inline-flex items-center gap-2 rounded-lg border border-brand-sand/50 bg-white px-3 py-2 text-sm font-extrabold text-brand-navy shadow-sm hover:border-brand-sky/60"
-                    >
-                      <Plus size={15} />
-                      Add registration window
-                    </button>
-                  )}
                 </div>
               </div>
             </div>
+          ) : (
+            <div className="divide-y divide-brand-sand/30 rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
+              {periods.map((period) => {
+                const now = Date.now();
+                const opens = new Date(period.opens_at).getTime();
+                const closes = period.closes_at
+                  ? new Date(period.closes_at).getTime()
+                  : null;
+                const state =
+                  now < opens
+                    ? "Upcoming"
+                    : closes && now > closes
+                      ? "Closed"
+                      : "Open now";
+                return (
+                  <div
+                    key={period.id}
+                    className="flex flex-wrap items-start justify-between gap-4 p-5"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-extrabold text-brand-navy">
+                          {period.label || "Registration"}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                            period.scope === "spring"
+                              ? "bg-brand-sky/30 text-brand-navy"
+                              : "bg-brand-sand/30 text-brand-navy"
+                          }`}
+                        >
+                          {period.scope === "spring"
+                            ? "Spring classes"
+                            : "All classes"}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                            state === "Open now"
+                              ? "bg-green-100 text-green-800"
+                              : state === "Upcoming"
+                                ? "bg-brand-gold/25 text-brand-navy"
+                                : "bg-stone-100 text-brand-taupe"
+                          }`}
+                        >
+                          {state}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-sm leading-relaxed text-brand-taupe">
+                        Opens {formatDateTime(period.opens_at)} ·{" "}
+                        {period.closes_at
+                          ? `Closes ${formatDateTime(period.closes_at)}`
+                          : "No automatic close"}
+                      </div>
+                    </div>
+                    {canManage && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditWindow(period)}
+                          className="btn-icon"
+                          aria-label="Edit registration period"
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(period)}
+                          className="btn-icon-danger"
+                          aria-label="Delete registration period"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </section>
+
+        <SpringRegistrationClasses canManage={canManage} />
 
         <section>
           <div className="mb-3">
@@ -478,8 +517,9 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
               Eligibility exceptions
             </h2>
             <p className="mt-1 text-sm text-brand-taupe">
-              Age and class eligibility exceptions are reviewed by the teacher for
-              the affected class. Admin can use this area for visibility and oversight.
+              Age and class eligibility exceptions are reviewed by the teacher
+              for the affected class. Admin can use this area for visibility and
+              oversight.
             </p>
           </div>
 
@@ -493,10 +533,7 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
               label="Approved"
               value={exceptionCounts.approved ?? 0}
             />
-            <MetricCard
-              label="Denied"
-              value={exceptionCounts.denied ?? 0}
-            />
+            <MetricCard label="Denied" value={exceptionCounts.denied ?? 0} />
             <MetricCard
               label="Withdrawn"
               value={exceptionCounts.withdrawn ?? 0}
@@ -515,9 +552,10 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
                     No exception requests need attention
                   </h3>
                   <p className="mt-1 text-sm leading-relaxed text-brand-taupe">
-                    When families request age or class eligibility exceptions, they
-                    will appear here for admin visibility. Teachers remain responsible
-                    for approving or denying requests for their classes.
+                    When families request age or class eligibility exceptions,
+                    they will appear here for admin visibility. Teachers remain
+                    responsible for approving or denying requests for their
+                    classes.
                   </p>
                 </div>
               </div>
@@ -546,9 +584,12 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
         <section>
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-lg font-extrabold text-brand-navy">Waitlists</h2>
+              <h2 className="text-lg font-extrabold text-brand-navy">
+                Waitlists
+              </h2>
               <p className="mt-1 text-sm text-brand-taupe">
-                Active waiting and offered entries for the current school year. Admin can admit a student on a teacher's behalf.
+                Active waiting and offered entries for the current school year.
+                Admin can admit a student on a teacher's behalf.
               </p>
             </div>
             <span className="rounded-full bg-brand-sand/10 px-3 py-1 text-xs font-extrabold text-brand-taupe">
@@ -567,8 +608,13 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
               <div className="flex items-start gap-3">
                 <CheckCircle2 size={19} className="mt-0.5 text-brand-gold" />
                 <div>
-                  <div className="font-extrabold text-brand-navy">No active waitlist entries</div>
-                  <div className="mt-1 text-sm text-brand-taupe">Students who join a class waitlist will appear here automatically.</div>
+                  <div className="font-extrabold text-brand-navy">
+                    No active waitlist entries
+                  </div>
+                  <div className="mt-1 text-sm text-brand-taupe">
+                    Students who join a class waitlist will appear here
+                    automatically.
+                  </div>
                 </div>
               </div>
             </div>
@@ -604,7 +650,12 @@ function RegistrationWorkspace({ canManage, canApproveExceptions, canManageWaitl
               Delete registration window?
             </h3>
             <p className="mt-3 text-sm leading-relaxed text-brand-taupe">
-              Delete <span className="font-bold text-brand-navy">{deleteTarget.label || "this registration window"}</span>? This removes the configured window but does not change contribution eligibility or existing enrollments.
+              Delete{" "}
+              <span className="font-bold text-brand-navy">
+                {deleteTarget.label || "this registration window"}
+              </span>
+              ? This removes the configured window but does not change
+              contribution eligibility or existing enrollments.
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -686,6 +737,23 @@ function WindowDrawer({
           </div>
 
           <div className="flex-1 space-y-5 px-6 py-6">
+            <Field label="Which classes">
+              <select
+                value={form.scope || "all"}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    scope: event.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-brand-sand/50 bg-white px-3 py-2.5 text-sm text-brand-navy"
+              >
+                <option value="all">All classes (late spring / summer)</option>
+                <option value="spring">
+                  Spring classes (late fall / winter)
+                </option>
+              </select>
+            </Field>
             <Field label="Label" hint="Optional">
               <input
                 type="text"
@@ -701,10 +769,7 @@ function WindowDrawer({
               />
             </Field>
 
-            <Field
-              label="Opens"
-              hint="Required · Eastern Time (ET)"
-            >
+            <Field label="Opens" hint="Required · Eastern Time (ET)">
               <input
                 type="datetime-local"
                 required
@@ -719,10 +784,7 @@ function WindowDrawer({
               />
             </Field>
 
-            <Field
-              label="Closes"
-              hint="Optional · Eastern Time (ET)"
-            >
+            <Field label="Closes" hint="Optional · Eastern Time (ET)">
               <input
                 type="datetime-local"
                 value={form.closes_at}
@@ -743,8 +805,8 @@ function WindowDrawer({
             )}
 
             <div className="rounded-xl border border-brand-sand/30 bg-brand-sand/5 p-4 text-xs leading-relaxed text-brand-taupe">
-              This window applies to both Junior and Youth registration. Saving it
-              does not change contribution eligibility or program rules.
+              This window applies to both Junior and Youth registration. Saving
+              it does not change contribution eligibility or program rules.
             </div>
           </div>
 
@@ -823,7 +885,9 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-extrabold text-brand-navy">{row.student_name}</span>
+            <span className="font-extrabold text-brand-navy">
+              {row.student_name}
+            </span>
             <span className="text-xs text-brand-taupe">#{row.position}</span>
             {isFull && (
               <span className="rounded-full bg-brand-gold/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-navy">
@@ -832,10 +896,14 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
             )}
           </div>
           <div className="mt-0.5 text-xs text-brand-taupe">
-            {row.course_title} · {formatPeriod(row.offering_period)} · {row.enrolled_count}{row.max_enrollment != null ? `/${row.max_enrollment}` : ""} enrolled
+            {row.course_title} · {formatPeriod(row.offering_period)} ·{" "}
+            {row.enrolled_count}
+            {row.max_enrollment != null ? `/${row.max_enrollment}` : ""}{" "}
+            enrolled
           </div>
           <div className="mt-0.5 text-[11px] text-brand-taupe">
-            {row.household_name || "Household unavailable"}{row.teacher_names ? ` · Teacher: ${row.teacher_names}` : ""}
+            {row.household_name || "Household unavailable"}
+            {row.teacher_names ? ` · Teacher: ${row.teacher_names}` : ""}
           </div>
         </div>
 
@@ -856,7 +924,9 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
           {isFull ? (
             <>
               <div className="rounded-xl border border-brand-gold/35 bg-white px-3 py-2.5 text-xs leading-relaxed text-brand-navy">
-                This offering currently has {row.enrolled_count} enrolled students with a maximum of {row.max_enrollment}. The override will not change the class maximum.
+                This offering currently has {row.enrolled_count} enrolled
+                students with a maximum of {row.max_enrollment}. The override
+                will not change the class maximum.
               </div>
               <label className="mt-3 block">
                 <div className="text-[11px] font-extrabold uppercase tracking-wide text-brand-taupe">
@@ -874,7 +944,9 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
             </>
           ) : (
             <p className="text-sm text-brand-navy">
-              Admitting this student will create the enrollment, generate the normal class charge if applicable, and mark the waitlist entry promoted.
+              Admitting this student will create the enrollment, generate the
+              normal class charge if applicable, and mark the waitlist entry
+              promoted.
             </p>
           )}
 
@@ -885,7 +957,11 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
               disabled={loading || (isFull && !reason.trim())}
               className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {loading ? <Loader2 size={15} className="animate-spin" /> : <UserPlus size={15} />}
+              {loading ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <UserPlus size={15} />
+              )}
               {isFull ? "Admit over capacity" : "Admit student"}
             </button>
           </div>
@@ -905,7 +981,8 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
               Confirm admission
             </div>
             <h3 className="brand-title mt-1 text-xl text-brand-navy">
-              Admit {row.student_name}{isFull ? " over capacity" : " from the waitlist"}?
+              Admit {row.student_name}
+              {isFull ? " over capacity" : " from the waitlist"}?
             </h3>
             <p className="mt-3 text-sm leading-relaxed text-brand-taupe">
               {isFull
@@ -914,7 +991,8 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
             </p>
             {isFull && reason.trim() && (
               <div className="mt-3 rounded-xl border border-brand-sand/30 bg-brand-sand/5 px-3 py-2.5 text-xs text-brand-navy">
-                <span className="font-extrabold">Override reason:</span> {reason.trim()}
+                <span className="font-extrabold">Override reason:</span>{" "}
+                {reason.trim()}
               </div>
             )}
             <div className="mt-5 flex justify-end gap-2">
@@ -943,12 +1021,7 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
   );
 }
 
-function ExceptionCard({
-  request,
-  canApprove,
-  actionLoading,
-  onReview,
-}) {
+function ExceptionCard({ request, canApprove, actionLoading, onReview }) {
   const teachers = request.teachers ?? [];
   const teacherNames = teachers.map((teacher) => teacher.name).filter(Boolean);
   const [reviewNotes, setReviewNotes] = useState("");
@@ -991,7 +1064,10 @@ function ExceptionCard({
                 {request.course_title || "Class"}
               </div>
               <div className="mt-1 text-xs text-brand-taupe">
-                {[titleCase(request.program), formatPeriod(request.offering_period)]
+                {[
+                  titleCase(request.program),
+                  formatPeriod(request.offering_period),
+                ]
                   .filter(Boolean)
                   .join(" · ")}
               </div>
@@ -1007,7 +1083,9 @@ function ExceptionCard({
             <Detail label="Requested by" value={request.requested_by_name} />
             <Detail
               label="Teacher"
-              value={teacherNames.length ? teacherNames.join(", ") : "Not assigned"}
+              value={
+                teacherNames.length ? teacherNames.join(", ") : "Not assigned"
+              }
             />
             <Detail
               label="Normal age range"
@@ -1026,7 +1104,9 @@ function ExceptionCard({
 
           {request.age_exception_notes && (
             <div className="mt-3 text-xs leading-relaxed text-brand-taupe">
-              <span className="font-extrabold text-brand-navy">Class note:</span>{" "}
+              <span className="font-extrabold text-brand-navy">
+                Class note:
+              </span>{" "}
               {request.age_exception_notes}
             </div>
           )}
@@ -1054,7 +1134,9 @@ function ExceptionCard({
                   disabled={actionLoading}
                   className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
                 >
-                  {actionLoading && <Loader2 size={15} className="animate-spin" />}
+                  {actionLoading && (
+                    <Loader2 size={15} className="animate-spin" />
+                  )}
                   Approve
                 </button>
 
@@ -1174,7 +1256,9 @@ function MetricCard({ label, value, emphasis = false }) {
       <div className="text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
         {label}
       </div>
-      <div className="mt-1 text-2xl font-extrabold text-brand-navy">{value}</div>
+      <div className="mt-1 text-2xl font-extrabold text-brand-navy">
+        {value}
+      </div>
     </div>
   );
 }

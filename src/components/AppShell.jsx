@@ -24,7 +24,7 @@ import { loadMyTeacherClasses } from "../data/teacherClasses";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: Home },
-  { to: "/classes", label: "Classes", icon: BookOpen },
+  { to: "/classes", label: "Class Catalogue", icon: BookOpen },
   { to: "/registration", label: "Registration", icon: CalendarDays },
   { to: "/contributions", label: "Contributions", icon: HandHeart },
   { to: "/forms", label: "Forms", icon: FileText },

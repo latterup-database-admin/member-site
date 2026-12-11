@@ -1,0 +1,811 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  HandHeart,
+  Infinity as InfinityIcon,
+  Loader2,
+  LockKeyhole,
+  Trash2,
+} from "lucide-react";
+import { periodLabel } from "../data/classes";
+import WeeklySchedule, {
+  PeriodBadge,
+  ScheduleLegend,
+  ClassListTable,
+  defaultTerm,
+  classesConflict,
+  groupAcrossSessions,
+  inTerm,
+  meetingText,
+  termsFor,
+} from "../components/classes/WeeklySchedule";
+import {
+  acceptWaitlistOffer,
+  leaveWaitlist,
+  loadClassPlans,
+  registerPlan,
+  removeFromPlan,
+  reorderPlan,
+  setPlanItemWaitlist,
+  withdrawEnrollment,
+} from "../data/classPlans";
+
+const money = (n) =>
+  Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+// ---------- page ----------
+
+export default function ClassPlannerPage() {
+  const [data, setData] = useState(null);
+  const [studentId, setStudentId] = useState(null);
+  const [term, setTerm] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState(null);
+  const [withdrawing, setWithdrawing] = useState(null); // grouped registered class being withdrawn
+  const [notice, setNotice] = useState("");
+
+  async function refresh() {
+    const next = await loadClassPlans();
+    setData(next);
+    setStudentId((current) =>
+      current && next.students.some((s) => s.id === current) ? current : next.students[0]?.id ?? null,
+    );
+  }
+
+  useEffect(() => {
+    refresh().catch((e) => setError(e.message));
+  }, []);
+
+  const student = data?.students.find((s) => s.id === studentId);
+
+  const all = useMemo(() => {
+    if (!student) return [];
+    return [
+      ...student.enrolled.map((c) => ({ ...c, kind: "enrolled" })),
+      ...student.plan.map((c) => ({ ...c, kind: "planned" })),
+      ...student.waitlists.map((c) => ({ ...c, kind: "waitlisted" })),
+    ];
+  }, [student]);
+
+  const terms = useMemo(() => termsFor(all, student?.member_type), [all, student]);
+  // Default: the first term that hasn't ended (same rule as the dashboard and print view).
+  const activeTerm = terms.includes(term) ? term : defaultTerm(terms, all, data?.school_year?.name, data?.calendar_periods, student?.member_type);
+
+  // Conflicts that matter: a planned class against registered or other planned classes.
+  const conflicts = useMemo(() => {
+    const map = {};
+    const firm = all.filter((c) => c.kind !== "waitlisted");
+    for (const p of all.filter((c) => c.kind === "planned")) {
+      const hits = firm.filter((o) => o !== p && classesConflict(p, o));
+      if (hits.length) map[p.class_offering_id] = hits.map((h) => h.title);
+    }
+    return map;
+  }, [all]);
+
+  if (error && !data) return <PageShell><ErrorBox message={error} /></PageShell>;
+  if (!data) return <PageShell><p className="text-brand-taupe">Loading…</p></PageShell>;
+
+  if (data.students.length === 0) {
+    return (
+      <PageShell year={data.school_year?.name}>
+        <p className="rounded-2xl border border-brand-sand/45 bg-white p-6 text-brand-taupe">
+          There are no Junior or Youth students on your account.
+        </p>
+      </PageShell>
+    );
+  }
+
+  const status = student?.registration_status;
+  const windowOpen = Boolean(status?.registration_window_open);
+  const canRegisterNow = student?.can_register && student.plan.length > 0 && status?.eligible;
+  const plannedFees = student?.plan.reduce((sum, c) => sum + Number(c.fee || 0), 0) ?? 0;
+
+  const limit = status && !status.unlimited_classes ? status.effective_class_limit : null;
+  const overLimit =
+    student?.member_type === "junior" && limit != null &&
+    (student.junior_class_count ?? 0) + student.plan.length > limit;
+
+  async function run(action) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      await refresh();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Sessions of the same class (same title + meeting time) are one row and move together.
+  const planGroups = groupPlan(student?.plan ?? []);
+
+  function move(index, delta) {
+    const order = planGroups.map((g) => g.items);
+    const target = index + delta;
+    if (target < 0 || target >= order.length) return;
+    [order[index], order[target]] = [order[target], order[index]];
+    run(() => reorderPlan(student.id, order.flat().map((c) => c.plan_item_id)));
+  }
+
+  function removeItems(items) {
+    run(async () => {
+      for (const c of items) await removeFromPlan(c.plan_item_id);
+    });
+  }
+
+  function setWaitlist(items, value) {
+    run(async () => {
+      for (const c of items) await setPlanItemWaitlist(c.plan_item_id, value);
+    });
+  }
+
+  function registerAll() {
+    run(async () => {
+      const res = await registerPlan([student.id], data.school_year?.id);
+      setResults(res?.results ?? []);
+    });
+  }
+
+  return (
+    <PageShell year={data.school_year?.name}>
+      <RegistrationStatus data={data} />
+
+      {/* Student tabs */}
+      {data.students.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          {data.students.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => { setStudentId(s.id); setResults(null); setTerm(null); }}
+              className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                s.id === studentId ? "bg-brand-navy text-white" : "bg-white text-brand-navy ring-1 ring-brand-sand hover:bg-brand-sand/20"
+              }`}
+            >
+              {s.is_self ? "My plan" : s.first_name}
+              <span className="ml-1.5 text-xs opacity-75">{s.plan.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {error && <ErrorBox message={error} />}
+
+      {/* Registration status + action */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-extrabold text-brand-navy">
+            {student.is_self ? "My class plan" : `${student.first_name}'s class plan`}
+            <span className="ml-2 align-middle text-xs font-semibold uppercase tracking-wide text-brand-taupe">
+              {student.member_type}
+            </span>
+          </h2>
+          <p className="mt-1 text-sm text-brand-taupe">
+            {student.plan.length} planned · {money(plannedFees)} in class fees
+            {limit != null && student.member_type === "junior" &&
+              ` · ${student.junior_class_count ?? 0} of ${limit} Junior classes used`}
+          </p>
+          {!status && !student.is_self && (
+            <p className="mt-1 text-sm font-semibold text-brand-navy">
+              Registration isn't set up for this school year yet.
+            </p>
+          )}
+          {status && !status.eligible && (
+            <p className="mt-1 text-sm font-semibold text-brand-navy">
+              {status.blocking_reason || "Registration isn't available yet."}
+            </p>
+          )}
+          {student.is_self && !student.can_register && (
+            <p className="mt-1 text-sm text-brand-taupe">
+              A parent will register your plan when registration opens.
+            </p>
+          )}
+        </div>
+
+        {student.can_register && (
+          <button
+            type="button"
+            onClick={registerAll}
+            disabled={busy || !canRegisterNow}
+            title={!windowOpen ? "Available when registration opens" : undefined}
+            className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+            Register my plan
+          </button>
+        )}
+      </section>
+
+      {overLimit && (
+        <Notice>
+          This plan has more Junior classes than {student.first_name} can register for ({limit}). Classes are
+          registered in priority order, so the ones at the bottom may not go through.
+        </Notice>
+      )}
+
+      {results && <Results results={results} onClose={() => setResults(null)} />}
+      {notice && (
+        <p role="status" className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>
+      )}
+      {withdrawing && (
+        <WithdrawDialog
+          group={withdrawing}
+          studentName={student.first_name}
+          busy={busy}
+          onClose={() => setWithdrawing(null)}
+          onConfirm={(items) =>
+            run(async () => {
+              const out = [];
+              for (const c of items) out.push(await withdrawEnrollment(c.enrollment_id));
+              const refundable = out.some((r) => r?.refundable);
+              setNotice(
+                `${student.first_name} was withdrawn from ${withdrawing.title}.` +
+                  (refundable ? " The class fee is refundable; any unpaid fee was cancelled." : ""),
+              );
+              setWithdrawing(null);
+            })
+          }
+        />
+      )}
+
+      {/* Weekly view */}
+      <section className="rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-brand-navy">
+            <CalendarDays size={20} /> Weekly schedule
+          </h2>
+          {terms.length > 1 && (
+            <div className="flex flex-wrap gap-1 rounded-lg bg-brand-sand/15 p-1">
+              {terms.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTerm(t)}
+                  className={`rounded-md px-3 py-1 text-sm font-semibold ${
+                    t === activeTerm ? "bg-white text-brand-navy shadow-sm" : "text-brand-taupe hover:text-brand-navy"
+                  }`}
+                >
+                  {periodLabel(t)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <ScheduleLegend />
+        <WeeklySchedule classes={all.filter((c) => inTerm(c, activeTerm))} conflicts={conflicts} />
+      </section>
+
+      {/* Plan list */}
+      <section className="space-y-3 rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold text-brand-navy">Planned classes</h2>
+          <Link to="/classes" className="text-sm font-semibold text-brand-navy underline">Browse classes</Link>
+        </div>
+        {student.plan.length === 0 ? (
+          <p className="text-sm text-brand-taupe">
+            Nothing planned yet. Open a class in the <Link to="/classes" className="font-semibold underline">catalog</Link> and
+            choose <strong>Save to plan</strong>.
+          </p>
+        ) : (
+          <>
+            <p className="text-xs text-brand-taupe">
+              Classes register in this order. Put the ones that matter most at the top.
+            </p>
+            <ol className="space-y-2">
+              {planGroups.map((g, i) => (
+                <PlanRow
+                  key={g.items.map((c) => c.plan_item_id).join("-")}
+                  group={g}
+                  index={i}
+                  count={planGroups.length}
+                  editable={student.can_edit}
+                  busy={busy}
+                  conflicts={conflicts}
+                  registrationOpen={windowOpen}
+                  onMove={move}
+                  onRemove={removeItems}
+                  onWaitlist={setWaitlist}
+                />
+              ))}
+            </ol>
+          </>
+        )}
+      </section>
+
+      {/* Waitlists */}
+      {student.waitlists.length > 0 && (
+        <section className="space-y-3 rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm">
+          <div>
+            <h2 className="text-lg font-extrabold text-brand-navy">Waitlists</h2>
+            <p className="mt-1 text-xs text-brand-taupe">
+              Full classes this student is waiting for, with their place in line.
+            </p>
+          </div>
+          <ul className="space-y-2">
+            {groupPlan(student.waitlists).map((g) => {
+              const first = g.items[0];
+              const multi = g.items.length > 1;
+              const offered = g.items.some((c) => c.waitlist_status === "offered");
+              return (
+                <li
+                  key={g.items.map((c) => c.waitlist_entry_id).join("-")}
+                  className={`rounded-xl border border-dashed px-3 py-2.5 ${
+                    offered ? "border-brand-gold bg-brand-gold/10" : "border-brand-taupe/50"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-semibold text-brand-navy">{first.title}</span>
+                        <PeriodBadge periods={g.items.map((c) => c.offering_period)} />
+                        <span className="text-xs text-brand-taupe">
+                          {first.meetings?.length ? first.meetings.map(meetingText).join("; ") : "No set meeting time"}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {g.items.map((c) => (
+                        <WaitlistChip
+                          key={c.waitlist_entry_id}
+                          entry={c}
+                          label={multi ? shortSession(c.offering_period) : ""}
+                          canAct={student.can_register}
+                          busy={busy}
+                          onLeave={() => run(() => leaveWaitlist(c.waitlist_entry_id))}
+                          onAccept={() =>
+                            run(async () => {
+                              await acceptWaitlistOffer(c.waitlist_entry_id);
+                              setNotice(`${student.first_name} is registered for ${c.title}.`);
+                            })
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {/* Registered */}
+      {student.enrolled.length > 0 && (
+        <section className="space-y-3 rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-extrabold text-brand-navy">Registered</h2>
+          <ClassListTable
+            classes={student.enrolled}
+            renderAction={(g) =>
+              g.offerings.some((o) => o.can_withdraw) ? (
+                <button type="button" className="text-xs font-semibold text-red-700 underline hover:text-red-900"
+                  onClick={() => { setNotice(""); setWithdrawing(g); }}>
+                  Withdraw
+                </button>
+              ) : null
+            }
+          />
+        </section>
+      )}
+    </PageShell>
+  );
+}
+
+// ---------- pieces ----------
+
+// Family-wide registration status for the year shown (moved here from the dashboard).
+// Uses each program's status from get_my_class_plans (get_household_registration_status).
+function formatEastern(value) {
+  return new Date(value).toLocaleString("en-US", {
+    timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  }) + " ET";
+}
+
+function RegistrationStatus({ data }) {
+  const byProgram = {};
+  for (const s of data.students) {
+    if (s.registration_status && !byProgram[s.member_type]) byProgram[s.member_type] = s.registration_status;
+  }
+  const programs = ["junior", "youth"].filter((p) => data.students.some((s) => s.member_type === p));
+  if (!programs.length) return null;
+  const any = Object.values(byProgram)[0];
+  const windowOpen = Object.values(byProgram).some((st) => st.registration_window_open);
+
+  // Registration periods for this year (from get_my_class_plans). Times shown in Eastern, like other deadlines.
+  const now = Date.now();
+  const periods = (data.registration_periods ?? []).slice().sort((a, b) => String(a.opens_at).localeCompare(String(b.opens_at)));
+  const current = periods.find((w) => new Date(w.opens_at).getTime() <= now && (!w.closes_at || new Date(w.closes_at).getTime() >= now));
+  const next = periods.find((w) => new Date(w.opens_at).getTime() > now);
+  const scopeLabel = (w) => (w.scope === "spring" ? "spring classes" : "all classes");
+  const badge = !any
+    ? "Not set up yet"
+    : windowOpen
+      ? `Registration is open${current ? ` for ${scopeLabel(current)}${current.closes_at ? ` · closes ${formatEastern(current.closes_at)}` : ""}` : ""}`
+      : next
+        ? `Registration opens ${formatEastern(next.opens_at)} for ${scopeLabel(next)}`
+        : "Registration is closed";
+  const reasons = [...new Set(Object.values(byProgram).filter((st) => !st.eligible && st.blocking_reason)
+    .map((st) => st.blocking_reason))].filter((r) => r !== "Registration is not currently open.");
+
+  return (
+    <section className="rounded-2xl border border-brand-sand/45 bg-white px-5 py-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-brand-taupe">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-extrabold ${
+              windowOpen ? "bg-emerald-50 text-emerald-800" : "bg-brand-sand/20 text-brand-navy"
+            }`}
+          >
+            {windowOpen ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}
+            {badge}
+          </span>
+        </div>
+        <Link to="/contributions" className="inline-flex items-center gap-1.5 text-sm font-extrabold text-brand-navy hover:text-brand-junior">
+          <HandHeart size={16} /> My contributions <ArrowRight size={14} />
+        </Link>
+      </div>
+
+      <div className={`mt-3 grid gap-2 ${programs.length > 1 ? "sm:grid-cols-2" : ""}`}>
+        {programs.map((p) => {
+          const st = byProgram[p];
+          const allowance = !st
+            ? "Not set up"
+            : st.unlimited_classes || (st.effective_class_limit == null && st.contribution_satisfied)
+              ? "Unlimited classes"
+              : st.contribution_required && !st.contribution_satisfied
+                ? "Contribution required"
+                : `${st.effective_class_limit}-class limit`;
+          const Icon = allowance === "Unlimited classes" ? InfinityIcon : allowance.endsWith("limit") ? CheckCircle2 : LockKeyhole;
+          return (
+            <span
+              key={p}
+              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl px-3 py-2 text-sm ${
+                p === "junior" ? "bg-brand-junior/10" : "bg-brand-sky/15"
+              }`}
+            >
+              <Icon size={15} className={p === "junior" ? "text-brand-junior" : "text-brand-navy"} />
+              <strong className="text-brand-navy">{p === "junior" ? "Junior" : "Youth"}</strong>
+              <span className="text-brand-navy">{allowance}</span>
+              {st?.contribution_required && (
+                <span className="text-brand-taupe">· Contribution {st.contribution_satisfied ? "met" : "not met"}</span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+
+      {reasons.map((r) => (
+        <p key={r} className="mt-2 text-sm font-semibold text-brand-navy">{r}</p>
+      ))}
+    </section>
+  );
+}
+
+function formatDeadline(value) {
+  if (!value) return "";
+  return new Date(`${value}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+const todayEastern = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+
+// Withdraw from a registered class (one row may hold several sessions).
+function WithdrawDialog({ group, studentName, busy, onClose, onConfirm }) {
+  const sessions = group.offerings.filter((o) => o.can_withdraw && o.enrollment_id);
+  const [selected, setSelected] = useState(sessions.map((o) => o.enrollment_id));
+  const chosen = sessions.filter((o) => selected.includes(o.enrollment_id));
+  const today = todayEastern();
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && !busy && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-brand-navy/55 p-4"
+      onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+        <h2 className="text-lg font-extrabold text-brand-navy">Withdraw {studentName}</h2>
+        <p className="mt-1 text-sm text-brand-taupe">{group.title}</p>
+
+        <ul className="mt-4 space-y-2">
+          {sessions.map((o) => {
+            const refundable = !o.refund_deadline || today <= o.refund_deadline;
+            return (
+              <li key={o.enrollment_id}>
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-brand-sand/50 p-3">
+                  {sessions.length > 1 && (
+                    <input type="checkbox" className="mt-1" checked={selected.includes(o.enrollment_id)}
+                      onChange={() => setSelected((cur) => cur.includes(o.enrollment_id)
+                        ? cur.filter((x) => x !== o.enrollment_id) : [...cur, o.enrollment_id])} />
+                  )}
+                  <span className="text-sm">
+                    <span className="block font-semibold text-brand-navy">{periodLabel(o.offering_period)}</span>
+                    <span className={`block text-xs ${refundable ? "text-emerald-800" : "text-brand-taupe"}`}>
+                      {Number(o.fee) > 0
+                        ? refundable
+                          ? `Class fee refundable through ${formatDeadline(o.refund_deadline)}`
+                          : `No refund: the deadline was ${formatDeadline(o.refund_deadline)}`
+                        : "No class fee"}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+
+        <p className="mt-3 text-xs text-brand-taupe">
+          The seat goes to the next student on the waitlist, if there is one.
+        </p>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>Keep class</button>
+          <button type="button" className="btn-danger" disabled={busy || chosen.length === 0} onClick={() => onConfirm(chosen)}>
+            {busy ? "Withdrawing…" : `Withdraw${chosen.length > 1 ? ` from ${chosen.length} sessions` : ""}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// One waitlisted session: place in line (with Leave), or a seat offer (Accept / Decline).
+function WaitlistChip({ entry, label, canAct, busy, onLeave, onAccept }) {
+  const [confirming, setConfirming] = useState(false);
+  const prefix = label ? `${label} · ` : "";
+
+  if (entry.waitlist_status === "offered") {
+    const expires = entry.offer_expires_at
+      ? new Date(entry.offer_expires_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+      : null;
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-brand-gold/30 px-2 py-0.5 text-[11px] font-bold text-brand-navy">
+        {prefix}Seat offered{expires && <span className="font-normal">· accept by {expires}</span>}
+        {canAct && (
+          <>
+            <button type="button" disabled={busy} onClick={onAccept} className="rounded-full bg-brand-navy px-2 py-0.5 text-white">Accept</button>
+            <button type="button" disabled={busy} onClick={onLeave} className="underline">Decline</button>
+          </>
+        )}
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-bold text-brand-navy">
+        {prefix}#{entry.place_in_line} in line
+      </span>
+      {canAct && !confirming && (
+        <button type="button" className="btn-icon-danger !p-1.5" disabled={busy}
+          aria-label={`Leave waitlist${label ? ` for ${label}` : ""}`} title="Leave waitlist"
+          onClick={() => setConfirming(true)}>
+          <Trash2 size={15} />
+        </button>
+      )}
+      {canAct && confirming && (
+        <span className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-800">
+          Leave this waitlist?
+          <button type="button" disabled={busy} onClick={onLeave}
+            className="rounded-md bg-red-700 px-2 py-0.5 font-semibold text-white hover:bg-red-800">Leave</button>
+          <button type="button" disabled={busy} onClick={() => setConfirming(false)}
+            className="font-semibold underline">Cancel</button>
+        </span>
+      )}
+    </span>
+  );
+}
+
+function PageShell({ year, children }) {
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <header>
+        <h1 className="text-2xl font-extrabold text-brand-navy">Registration</h1>
+        <p className="mt-1 text-sm text-brand-taupe">
+          {year ? `${year} · ` : ""}Check your family's registration status, plan classes on the weekly schedule, and
+          register for the whole plan when registration opens. You can still register for single classes from the catalog.
+        </p>
+      </header>
+      {children}
+    </div>
+  );
+}
+
+function ErrorBox({ message }) {
+  return <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{message}</p>;
+}
+
+function Notice({ children }) {
+  return (
+    <p className="flex gap-2 rounded-xl bg-brand-gold/15 px-4 py-3 text-sm text-brand-navy">
+      <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function ClassSummary({ item, periods }) {
+  return (
+    <div className="min-w-0">
+      <p className="flex flex-wrap items-center gap-2 font-semibold text-brand-navy">
+        {item.title}
+        <PeriodBadge periods={periods ?? [item.offering_period]} />
+      </p>
+      <p className="mt-0.5 text-xs text-brand-taupe">
+        {item.meetings?.length ? item.meetings.map(meetingText).join("; ") : "No set meeting time"}
+        {Number(item.fee) > 0 && ` · ${money(item.fee)}`}
+      </p>
+    </div>
+  );
+}
+
+// Group a student's plan into rows: one per class, with the sessions they planned.
+function groupPlan(plan) {
+  const groups = [];
+  const byKey = new Map();
+  for (const c of plan) {
+    const meet = (c.meetings || []).map((m) => `${m.day_of_week}-${m.start_time}-${m.duration_minutes}`).sort().join("|");
+    const key = `${c.program}|${c.title}|${meet}`;
+    if (!byKey.has(key)) {
+      const g = { key, items: [] };
+      byKey.set(key, g);
+      groups.push(g);
+    }
+    byKey.get(key).items.push(c);
+  }
+  for (const g of groups) g.items.sort((a, b) => String(a.offering_period).localeCompare(String(b.offering_period)));
+  return groups;
+}
+
+const shortSession = (p) =>
+  ({ fall_session_1: "Fall 1", fall_session_2: "Fall 2", spring_session_1: "Spring 1", spring_session_2: "Spring 2" })[p] ||
+  periodLabel(p);
+
+function seatLabel(c) {
+  if (c.is_full) return "Full";
+  if (c.seats_remaining != null) return `${c.seats_remaining} seat${c.seats_remaining === 1 ? "" : "s"} left`;
+  return "Open";
+}
+
+function PlanRow({ group, index, count, editable, busy, conflicts, registrationOpen, onMove, onRemove, onWaitlist }) {
+  const items = group.items;
+  const first = items[0];
+  const multi = items.length > 1;
+  const prefix = (c) => (multi ? `${shortSession(c.offering_period)}: ` : "");
+
+  // Problems, one line each (session named when it only affects one of them).
+  const problems = [];
+  const add = (c, text) => problems.push(`${prefix(c)}${text}`);
+  const allSame = (fn) => items.every((c) => fn(c)) && multi;
+  const conflictNames = [...new Set(items.flatMap((c) => conflicts[c.class_offering_id] || []))];
+  if (conflictNames.length) {
+    const affected = items.filter((c) => conflicts[c.class_offering_id]);
+    problems.push(`${affected.length === items.length || !multi ? "" : affected.map((c) => shortSession(c.offering_period)).join(", ") + ": "}Same time as ${conflictNames.join(", ")}`);
+  }
+  const checks = [
+    [(c) => c.age_eligible === false, "Outside this class's age range (an exception is needed)"],
+    [(c) => c.status !== "published" && c.status !== "registration_open", "No longer available"],
+    [(c) => c.plannable_now === false, "Registration is not available for this existing class."],
+    [(c) => c.plannable_now !== false && registrationOpen && c.registration_open_now === false, "Not part of the current registration period"],
+  ];
+  for (const [test, text] of checks) {
+    if (allSame(test)) problems.push(text);
+    else items.filter(test).forEach((c) => add(c, text));
+  }
+
+  const waitlistOn = items.every((c) => c.join_waitlist_if_full);
+  const sameSeats = !multi; // one chip per planned session, each removable on its own
+
+  return (
+    <li className={`rounded-xl border border-brand-sand/50 px-3 py-2.5 ${problems.length ? "border-l-4 border-l-red-500" : ""}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[11px] font-bold text-white">
+          {index + 1}
+        </span>
+
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold text-brand-navy">{first.title}</span>
+            <PeriodBadge periods={items.map((c) => c.offering_period)} />
+            <span className="text-xs text-brand-taupe">
+              {first.meetings?.length ? first.meetings.map(meetingText).join("; ") : "No set meeting time"}
+            </span>
+          </p>
+        </div>
+
+        {/* Seats: one chip, or one per planned session when they differ */}
+        <div className="flex flex-wrap items-center gap-1">
+          {(sameSeats ? [first] : items).map((c) => (
+            <span
+              key={c.plan_item_id}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                c.is_full ? "bg-brand-gold/25 text-brand-navy" : "bg-emerald-50 text-emerald-800"
+              }`}
+            >
+              {!sameSeats && `${shortSession(c.offering_period)} · `}
+              {seatLabel(c)}
+              {editable && multi && (
+                <button type="button" aria-label={`Remove ${shortSession(c.offering_period)} only`} title="Remove this session only"
+                  disabled={busy} onClick={() => onRemove([c])} className="ml-0.5 opacity-60 hover:opacity-100">×</button>
+              )}
+            </span>
+          ))}
+        </div>
+
+        {editable && (
+          <div className="flex shrink-0 items-center gap-1">
+            <label className="mr-1 inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-brand-navy" title="If a session is full when this registers, join its waitlist">
+              <input type="checkbox" className="h-3.5 w-3.5" checked={waitlistOn} disabled={busy}
+                onChange={(e) => onWaitlist(items, e.target.checked)} />
+              Waitlist if full
+            </label>
+            <button type="button" className="btn-icon !p-1.5" aria-label="Move up" disabled={busy || index === 0} onClick={() => onMove(index, -1)}>
+              <ArrowUp size={15} />
+            </button>
+            <button type="button" className="btn-icon !p-1.5" aria-label="Move down" disabled={busy || index === count - 1} onClick={() => onMove(index, 1)}>
+              <ArrowDown size={15} />
+            </button>
+            <button type="button" className="btn-icon-danger !p-1.5" aria-label={multi ? "Remove all sessions from plan" : "Remove from plan"}
+              title={multi ? "Remove all planned sessions" : "Remove from plan"} disabled={busy} onClick={() => onRemove(items)}>
+              <Trash2 size={15} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {problems.map((t) => (
+        <p key={t} className="mt-1 flex items-center gap-1 pl-9 text-xs font-semibold text-red-700">
+          <AlertTriangle size={13} className="shrink-0" /> {t}
+        </p>
+      ))}
+
+    </li>
+  );
+}
+
+function Results({ results, onClose }) {
+  const label = {
+    enrolled: "Registered",
+    already_enrolled: "Already registered",
+    waitlisted: "Waitlisted",
+    full: "Full (not waitlisted)",
+    not_registered: "Not registered",
+  };
+  return (
+    <section className="space-y-2 rounded-2xl border border-brand-navy/30 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-extrabold text-brand-navy">Registration results</h2>
+        <button type="button" onClick={onClose} className="text-sm font-semibold text-brand-navy underline">Dismiss</button>
+      </div>
+      {results.length === 0 && <p className="text-sm text-brand-taupe">There was nothing to register.</p>}
+      <ul className="divide-y divide-brand-sand/40">
+        {results.map((r) => {
+          const good = r.result === "enrolled" || r.result === "already_enrolled";
+          return (
+            <li key={r.plan_item_id} className="py-2 text-sm">
+              <span className="font-semibold text-brand-navy">{r.title}</span>
+              <span className={`ml-2 font-bold ${good ? "text-green-700" : r.result === "waitlisted" ? "text-brand-navy" : "text-red-700"}`}>
+                {label[r.result] || r.result}
+                {r.result === "waitlisted" && r.waitlist_position ? ` (#${r.waitlist_position})` : ""}
+              </span>
+              {!good && r.message && <p className="text-xs text-brand-taupe">{r.message}</p>}
+              {r.schedule_conflicts?.length > 0 && (
+                <p className="text-xs text-red-700">Has a time conflict with another class.</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
