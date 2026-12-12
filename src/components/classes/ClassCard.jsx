@@ -1,5 +1,6 @@
 import { CalendarDays, DollarSign, UserRound, Users } from "lucide-react";
 import { formatMeeting, periodLabel } from "../../data/classes";
+import { fundedPriceText, priceText } from "../../lib/classPrice";
 
 export default function ClassCard({ offering, onOpen }) {
   const teacherNames =
@@ -162,14 +163,14 @@ function feeLabel(offering) {
   const offerings = offering.offerings?.length
     ? offering.offerings
     : [offering];
-
-  const fees = [...new Set(offerings.map((item) => Number(item.fee || 0)))];
-
-  if (fees.length === 1) {
-    return fees[0] > 0 ? `$${fees[0].toFixed(2)}` : "No class fee";
-  }
-
-  return "Fee varies by session";
+  const labels = [...new Set(offerings.map((item) => priceText(item)))];
+  if (labels.length > 1) return "Price varies by session";
+  const funded = [
+    ...new Set(offerings.map((item) => fundedPriceText(item)).filter(Boolean)),
+  ];
+  return funded.length === 1
+    ? `${labels[0]} · State-funded ${funded[0]}`
+    : labels[0];
 }
 
 function formatAvailablePeriods(offering) {

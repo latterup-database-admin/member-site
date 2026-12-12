@@ -3,7 +3,6 @@ import { NavLink, Outlet } from "react-router-dom";
 import {
   Bell,
   BookOpen,
-  ClipboardList,
   CalendarDays,
   CreditCard,
   FileText,
@@ -21,14 +20,14 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 import { usePermissions } from "../contexts/PermissionContext";
 import { loadMyTeacherClasses } from "../data/teacherClasses";
+import { loadMyClassProposals } from "../data/classProposals";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: Home },
-  { to: "/classes", label: "Class Catalogue", icon: BookOpen },
+  { to: "/classes", label: "Class Catalog", icon: BookOpen },
   { to: "/registration", label: "Registration", icon: CalendarDays },
   { to: "/contributions", label: "Contributions", icon: HandHeart },
   { to: "/forms", label: "Forms", icon: FileText },
-  { to: "/class-proposals", label: "Class Proposals", icon: ClipboardList },
   { to: "/payments", label: "Payments", icon: CreditCard },
   { to: "/directory", label: "Directory", icon: Users },
   { to: "/account", label: "Account", icon: Settings },
@@ -38,7 +37,7 @@ function NavItems({ closeMenu, isAdmin, hasTeacherClasses }) {
   const memberItems = hasTeacherClasses
     ? [
         ...navItems.slice(0, 2),
-        { to: "/my-classes", label: "My Classes", icon: GraduationCap },
+        { to: "/my-classes", label: "Teaching", icon: GraduationCap },
         ...navItems.slice(2),
       ]
     : navItems;
@@ -80,8 +79,12 @@ export default function AppShell() {
 
     async function checkTeacherClasses() {
       try {
-        const rows = await loadMyTeacherClasses();
-        if (active) setHasTeacherClasses(rows.length > 0);
+        const [rows, proposals] = await Promise.all([
+          loadMyTeacherClasses(),
+          loadMyClassProposals(person?.id).catch(() => []),
+        ]);
+        if (active)
+          setHasTeacherClasses(rows.length > 0 || proposals.length > 0);
       } catch (error) {
         console.error("Failed to check teacher classes for navigation", error);
         if (active) setHasTeacherClasses(false);

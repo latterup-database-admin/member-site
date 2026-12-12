@@ -30,6 +30,8 @@ import { easternWallTimeToIso } from "../data/adminRegistration";
 import AnnualFeedbackSettings from "../components/admin/AnnualFeebackSettings";
 import DuesSettings from "../components/admin/DuesSettings";
 import RefundDeadlineSettings from "../components/admin/RefundDeadlineSettings";
+import ClassPricingSettings from "../components/admin/ClassPricingSettings";
+import ClassSizeSettings from "../components/admin/ClassSizeSettings";
 
 async function loadKeyMeetings() {
   const { data, error } = await supabase.rpc(
@@ -2030,6 +2032,16 @@ export default function AdminSchoolYearSettingsPage() {
           />
           <RefundDeadlineSettings
             key={`refunds-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+          <ClassPricingSettings
+            key={`prices-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+          <ClassSizeSettings
+            key={`sizes-${selectedYearId}`}
             schoolYearId={selectedYearId}
             canManage={canManage}
           />

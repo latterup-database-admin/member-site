@@ -16,6 +16,7 @@ import {
   periodLabel,
   previewClassCatalog,
 } from "../data/classes";
+import { Link } from "react-router-dom";
 
 const initialFilters = {
   search: "",
@@ -102,8 +103,8 @@ export default function ClassesPage() {
     );
 
     const dayOptions = [...new Set(days)]
-  .sort((a, b) => dayOrder(a) - dayOrder(b))
-  .map((value) => [value, dayLabel(value)]);
+      .sort((a, b) => dayOrder(a) - dayOrder(b))
+      .map((value) => [value, dayLabel(value)]);
 
     if (programOfferings.some((item) => item.scheduleMode === "flexible")) {
       dayOptions.push(["flexible", "Flexible / anytime"]);
@@ -244,6 +245,12 @@ export default function ClassesPage() {
               Browse Junior and Youth classes, compare sessions and schedules,
               and review class details before registration.
             </p>
+            <Link
+              to="/my-classes?propose=1"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl border border-white/40 px-4 py-2 text-sm font-bold text-white hover:bg-white/10"
+            >
+              Want to teach? Propose a class
+            </Link>
           </div>
 
           <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3">

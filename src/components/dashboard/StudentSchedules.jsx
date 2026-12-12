@@ -9,6 +9,7 @@ import WeeklySchedule, {
   ClassListTable,
   defaultTerm,
   inTerm,
+  periodsOverlap,
   termsFor,
 } from '../classes/WeeklySchedule'
 
@@ -133,7 +134,7 @@ export default function StudentSchedules() {
 
                 {/* Classes in the term being shown */}
                 <div className="mt-5">
-                  <ClassListTable classes={classes} show={(p) => p === activeTerm} />
+                  <ClassListTable classes={classes} show={(p) => periodsOverlap(p, activeTerm)} />
                 </div>
               </>
             )}

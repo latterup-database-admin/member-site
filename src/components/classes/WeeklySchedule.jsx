@@ -88,7 +88,15 @@ export function termsFor(classes, program) {
   return periods.length ? periods : ["year_long"];
 }
 
-export const inTerm = (c, term) => c.offering_period === term || c.offering_period === "year_long";
+// Two periods share any part of the year (a Youth "fall" term includes Junior Fall Session 1 and 2, and the reverse).
+export function periodsOverlap(a, b) {
+  const pa = PERIOD_PARTS[a] || [];
+  const pb = PERIOD_PARTS[b] || [];
+  return a === b || pa.some((x) => pb.includes(x));
+}
+
+// Classes from the other program show too (a Youth student in a Junior session class, or the reverse).
+export const inTerm = (c, term) => periodsOverlap(c.offering_period, term);
 
 // "All sessions" / "Fall Session 1 · Fall Session 2" etc.
 export function sessionsLabel(periods) {

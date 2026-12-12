@@ -36,6 +36,7 @@ import {
   setPlanItemWaitlist,
   withdrawEnrollment,
 } from "../data/classPlans";
+import { classPrice, priceText } from "../lib/classPrice";
 
 const money = (n) =>
   Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -106,7 +107,7 @@ export default function ClassPlannerPage() {
   const status = student?.registration_status;
   const windowOpen = Boolean(status?.registration_window_open);
   const canRegisterNow = student?.can_register && student.plan.length > 0 && status?.eligible;
-  const plannedFees = student?.plan.reduce((sum, c) => sum + Number(c.fee || 0), 0) ?? 0;
+  const plannedFees = student?.plan.reduce((sum, c) => sum + classPrice(c, { funded: student.state_funded }).total, 0) ?? 0;
 
   const limit = status && !status.unlimited_classes ? status.effective_class_limit : null;
   const overLimit =
@@ -643,7 +644,7 @@ function ClassSummary({ item, periods }) {
       </p>
       <p className="mt-0.5 text-xs text-brand-taupe">
         {item.meetings?.length ? item.meetings.map(meetingText).join("; ") : "No set meeting time"}
-        {Number(item.fee) > 0 && ` · ${money(item.fee)}`}
+        {Number(item.fee) > 0 && ` · ${priceText(item)}`}
       </p>
     </div>
   );

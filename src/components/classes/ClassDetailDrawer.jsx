@@ -2,6 +2,7 @@ import { ExternalLink, FileText, PlayCircle, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { formatMeeting, periodLabel } from "../../data/classes";
 import { ClassActionButton } from "./ClassActionDialog";
+import { fundedPriceText, priceText } from "../../lib/classPrice";
 
 export default function ClassDetailDrawer({ offering, onClose }) {
   const offerings = useMemo(() => {
@@ -136,11 +137,11 @@ export default function ClassDetailDrawer({ offering, onClose }) {
                 <Detail label="Instructor" value={instructors} />
 
                 <Detail
-                  label="Fee"
+                  label="Price"
                   value={
-                    selectedOffering.fee > 0
-                      ? `$${selectedOffering.fee.toFixed(2)}`
-                      : "No class fee"
+                    fundedPriceText(selectedOffering)
+                      ? `${priceText(selectedOffering)} · State-funded ${fundedPriceText(selectedOffering)}`
+                      : priceText(selectedOffering)
                   }
                 />
 

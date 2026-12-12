@@ -11,7 +11,6 @@ import PaymentsPage from "./pages/PaymentsPage";
 import AnnualProfileReviewPage from "./pages/AnnualProfileReviewPage";
 import DirectoryPage from "./pages/DirectoryPage";
 import ContributionsPage from "./pages/ContributionsPage";
-import ClassProposalsPage from "./pages/ClassProposalsPage";
 import AdminRoute from "./components/admin/AdminRoute";
 import AdminPage from "./pages/AdminPage";
 import AdminClassProposalsPage from "./pages/AdminClassProposalsPage";
@@ -213,7 +212,10 @@ export default function App() {
         />
 
         <Route path="/contributions" element={<ContributionsPage />} />
-        <Route path="/class-proposals" element={<ClassProposalsPage />} />
+        <Route
+          path="/class-proposals"
+          element={<Navigate to="/my-classes?propose=1" replace />}
+        />
         <Route
           path="/payments"
           element={

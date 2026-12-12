@@ -27,6 +27,7 @@ import {
   updateAdminRegistrationWindow,
 } from "../data/adminRegistration";
 import SpringRegistrationClasses from "../components/admin/SpringRegistrationClasses";
+import StateFundedStudents from "../components/admin/StateFundedStudents";
 
 const EMPTY_WINDOW = {
   program: "junior",
@@ -632,6 +633,10 @@ function RegistrationWorkspace({
             </div>
           )}
         </section>
+        <StateFundedStudents
+          schoolYearId={overview?.school_year?.id}
+          canManage={canManage}
+        />
       </div>
 
       {deleteTarget && (

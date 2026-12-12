@@ -224,6 +224,11 @@ function normalizeOffering(row) {
       row.seats_remaining === null ? null : Number(row.seats_remaining),
     isFull: Boolean(row.is_full),
     fee: Number(row.fee || 0),
+    baseFee: row.base_fee == null ? null : Number(row.base_fee),
+    materialsFee: Number(row.materials_fee || 0),
+    fundedFee: row.funded_fee == null ? null : Number(row.funded_fee),
+    fundedBaseFee:
+      row.funded_base_fee == null ? null : Number(row.funded_base_fee),
     catalogGroup: row.catalog_group,
     minimumAge: row.minimum_age,
     maximumAge: row.maximum_age,
