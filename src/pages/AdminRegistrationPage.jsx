@@ -5,7 +5,7 @@ import {
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
-  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   Loader2,
   Pencil,
@@ -349,9 +349,6 @@ function RegistrationWorkspace({
     );
   }
 
-  const exceptionCounts = overview?.exception_counts ?? {};
-  const pendingExceptions = exceptionCounts.pending ?? 0;
-
   return (
     <>
       <div className="space-y-6">
@@ -512,75 +509,13 @@ function RegistrationWorkspace({
 
         <SpringRegistrationClasses canManage={canManage} />
 
-        <section>
-          <div className="mb-3">
-            <h2 className="text-lg font-extrabold text-brand-navy">
-              Eligibility exceptions
-            </h2>
-            <p className="mt-1 text-sm text-brand-taupe">
-              Age and class eligibility exceptions are reviewed by the teacher
-              for the affected class. Admin can use this area for visibility and
-              oversight.
-            </p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard
-              label="Pending"
-              value={pendingExceptions}
-              emphasis={pendingExceptions > 0}
-            />
-            <MetricCard
-              label="Approved"
-              value={exceptionCounts.approved ?? 0}
-            />
-            <MetricCard label="Denied" value={exceptionCounts.denied ?? 0} />
-            <MetricCard
-              label="Withdrawn"
-              value={exceptionCounts.withdrawn ?? 0}
-            />
-          </div>
-
-          {exceptions.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-brand-sand/35 bg-white p-5 shadow-sm">
-              <div className="flex items-start gap-3">
-                <CheckCircle2
-                  size={20}
-                  className="mt-0.5 shrink-0 text-brand-gold"
-                />
-                <div>
-                  <h3 className="font-extrabold text-brand-navy">
-                    No exception requests need attention
-                  </h3>
-                  <p className="mt-1 text-sm leading-relaxed text-brand-taupe">
-                    When families request age or class eligibility exceptions,
-                    they will appear here for admin visibility. Teachers remain
-                    responsible for approving or denying requests for their
-                    classes.
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="mt-4 space-y-3">
-              {exceptionActionError && (
-                <div className="rounded-xl border border-brand-junior/30 bg-brand-junior/5 px-4 py-3 text-sm text-brand-navy">
-                  {exceptionActionError}
-                </div>
-              )}
-
-              {exceptions.map((request) => (
-                <ExceptionCard
-                  key={request.id}
-                  request={request}
-                  canApprove={canApproveExceptions}
-                  actionLoading={exceptionActionId === request.id}
-                  onReview={handleExceptionReview}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+        <EligibilityExceptions
+          exceptions={exceptions}
+          canApprove={canApproveExceptions}
+          actionId={exceptionActionId}
+          actionError={exceptionActionError}
+          onReview={handleExceptionReview}
+        />
 
         <section>
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -1026,186 +961,267 @@ function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
   );
 }
 
-function ExceptionCard({ request, canApprove, actionLoading, onReview }) {
-  const teachers = request.teachers ?? [];
-  const teacherNames = teachers.map((teacher) => teacher.name).filter(Boolean);
-  const [reviewNotes, setReviewNotes] = useState("");
-  const [expanded, setExpanded] = useState(request.status === "pending");
+// ---------- Eligibility exceptions ----------
+// One request covers every session of the class. Teachers usually decide; admins can step in any time.
+
+const EXCEPTION_FILTERS = [
+  { value: "pending", label: "Pending", match: (r) => r.status === "pending" },
+  { value: "approved", label: "Approved", match: (r) => r.status === "approved" },
+  { value: "denied", label: "Denied", match: (r) => r.status === "denied" },
+  { value: "all", label: "All", match: () => true },
+];
+
+function EligibilityExceptions({ exceptions, canApprove, actionId, actionError, onReview }) {
+  const [filter, setFilter] = useState("pending");
+  const [openId, setOpenId] = useState(null);
+
+  const counts = useMemo(
+    () => Object.fromEntries(EXCEPTION_FILTERS.map((f) => [f.value, exceptions.filter(f.match).length])),
+    [exceptions],
+  );
+  const shown = useMemo(() => {
+    const f = EXCEPTION_FILTERS.find((x) => x.value === filter) ?? EXCEPTION_FILTERS[0];
+    const dir = filter === "pending" ? 1 : -1; // pending: oldest first; others: newest first
+    return exceptions
+      .filter(f.match)
+      .sort((a, b) => dir * String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
+  }, [exceptions, filter]);
+  const open = exceptions.find((r) => r.id === openId) ?? null;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-brand-sand/35 bg-white shadow-sm">
-      <button
-        type="button"
-        onClick={() => setExpanded((current) => !current)}
-        className="focus-ring flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left hover:bg-brand-sand/5"
-        aria-expanded={expanded}
-      >
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="truncate font-extrabold text-brand-navy">
-              {request.student_name || "Student"}
-            </span>
-            <StatusPill status={request.status} />
-          </div>
-
-          <div className="mt-0.5 truncate text-xs text-brand-taupe">
-            {request.course_title || "Class"}
-          </div>
+    <section>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-brand-navy">
+            Eligibility exceptions
+            {counts.pending > 0 && (
+              <span className="rounded-full bg-brand-gold/20 px-2.5 py-0.5 text-xs font-extrabold">{counts.pending} pending</span>
+            )}
+          </h2>
+          <p className="mt-1 text-sm text-brand-taupe">
+            Requests to take a class outside a student's age group or program. Teachers usually decide; admins can step in.
+          </p>
         </div>
-
-        <ChevronDown
-          size={18}
-          className={`shrink-0 text-brand-taupe transition-transform ${
-            expanded ? "rotate-180" : ""
-          }`}
-        />
-      </button>
-
-      {expanded && (
-        <div className="border-t border-brand-sand/25 px-5 pb-5 pt-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="text-sm font-bold text-brand-navy">
-                {request.course_title || "Class"}
-              </div>
-              <div className="mt-1 text-xs text-brand-taupe">
-                {[
-                  titleCase(request.program),
-                  formatPeriod(request.offering_period),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-            </div>
-
-            <div className="text-right text-xs text-brand-taupe">
-              Requested {formatDate(request.created_at)}
-            </div>
-          </div>
-
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <Detail label="Household" value={request.household_name} />
-            <Detail label="Requested by" value={request.requested_by_name} />
-            <Detail
-              label="Teacher"
-              value={
-                teacherNames.length ? teacherNames.join(", ") : "Not assigned"
-              }
-            />
-            <Detail
-              label="Normal age range"
-              value={formatAgeRange(request.minimum_age, request.maximum_age)}
-            />
-          </div>
-
-          <div className="mt-4 rounded-xl border border-brand-sand/25 bg-brand-sand/5 p-3">
-            <div className="text-[11px] font-extrabold uppercase tracking-wide text-brand-taupe">
-              Request reason
-            </div>
-            <p className="mt-1 text-sm leading-relaxed text-brand-navy">
-              {request.reason}
-            </p>
-          </div>
-
-          {request.age_exception_notes && (
-            <div className="mt-3 text-xs leading-relaxed text-brand-taupe">
-              <span className="font-extrabold text-brand-navy">
-                Class note:
-              </span>{" "}
-              {request.age_exception_notes}
-            </div>
-          )}
-
-          {request.status === "pending" && canApprove && (
-            <div className="mt-4 border-t border-brand-sand/25 pt-4">
-              <label className="block">
-                <div className="text-[11px] font-extrabold uppercase tracking-wide text-brand-taupe">
-                  Review notes
-                </div>
-                <textarea
-                  rows={3}
-                  value={reviewNotes}
-                  onChange={(event) => setReviewNotes(event.target.value)}
-                  disabled={actionLoading}
-                  placeholder="Optional internal notes"
-                  className="focus-ring mt-1.5 w-full rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-sm text-brand-navy disabled:bg-brand-sand/10"
-                />
-              </label>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => onReview(request, "approved", reviewNotes)}
-                  disabled={actionLoading}
-                  className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
-                >
-                  {actionLoading && (
-                    <Loader2 size={15} className="animate-spin" />
-                  )}
-                  Approve
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onReview(request, "denied", reviewNotes)}
-                  disabled={actionLoading}
-                  className="focus-ring rounded-xl border border-brand-junior/35 bg-white px-4 py-2 text-sm font-extrabold text-[#9f3d39] hover:bg-brand-junior/5 disabled:opacity-50"
-                >
-                  Deny
-                </button>
-              </div>
-            </div>
-          )}
-
-          {request.status !== "pending" && (
-            <div className="mt-4 border-t border-brand-sand/25 pt-3 text-xs text-brand-taupe">
-              <div>
-                Reviewed by{" "}
-                <span className="font-bold text-brand-navy">
-                  {request.reviewed_by_name || "Unknown reviewer"}
-                </span>
-                {request.reviewed_at
-                  ? ` · ${formatDate(request.reviewed_at)}`
-                  : ""}
-              </div>
-
-              {request.review_notes && (
-                <div className="mt-1">
-                  <span className="font-extrabold text-brand-navy">
-                    Review notes:
-                  </span>{" "}
-                  {request.review_notes}
-                </div>
-              )}
-            </div>
-          )}
+        <div className="flex flex-wrap gap-1 rounded-xl bg-brand-sand/15 p-1">
+          {EXCEPTION_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              onClick={() => setFilter(f.value)}
+              className={`focus-ring rounded-lg px-3 py-1.5 text-sm font-semibold ${
+                filter === f.value ? "bg-white text-brand-navy shadow-sm" : "text-brand-taupe hover:text-brand-navy"
+              }`}
+            >
+              {f.label}
+              <span className="ml-1.5 text-xs opacity-70">{counts[f.value]}</span>
+            </button>
+          ))}
         </div>
+      </div>
+
+      {shown.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-brand-sand/60 bg-brand-sand/5 px-5 py-4 text-sm text-brand-taupe">
+          <CheckCircle2 size={17} className="mr-1.5 inline -translate-y-px text-brand-gold" />
+          {filter === "pending" ? "No requests are waiting." : "No requests match this filter."}
+        </div>
+      ) : (
+        <ul className="divide-y divide-brand-sand/25 overflow-hidden rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
+          {shown.map((r) => (
+            <li key={r.id}>
+              <button
+                type="button"
+                onClick={() => setOpenId(r.id)}
+                className="focus-ring group flex w-full items-center gap-4 px-4 py-3 text-left transition hover:bg-brand-sand/5"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-brand-navy">{r.student_name || "Student"}</span>
+                    <span className="text-sm text-brand-navy">→ {r.course_title || "Class"}</span>
+                    <ProgramTag program={r.program} />
+                  </p>
+                  <p className="mt-0.5 text-xs text-brand-taupe">
+                    {[r.household_name, r.requested_by_name && `asked by ${r.requested_by_name}`, r.created_at && formatDate(r.created_at)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+                <ExceptionStatus status={r.status} />
+                <ChevronRight size={18} className="shrink-0 text-brand-sand group-hover:text-brand-sky" />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+
+      {open && (
+        <ExceptionDrawer
+          request={open}
+          canApprove={canApprove}
+          loading={actionId === open.id}
+          error={actionError}
+          onClose={() => setOpenId(null)}
+          onReview={async (decision, notes) => {
+            await onReview(open, decision, notes);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ExceptionDrawer({ request: r, canApprove, loading, error, onClose, onReview }) {
+  const [notes, setNotes] = useState("");
+  const pending = r.status === "pending";
+  const teacherNames = (r.teachers ?? []).map((t) => t.name).filter(Boolean);
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e) => e.key === "Escape" && !loading && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [loading, onClose]);
+
+  const facts = [
+    ["Family", r.household_name],
+    ["Asked by", r.requested_by_name],
+    ["Requested", formatDate(r.created_at)],
+    [teacherNames.length > 1 ? "Teachers" : "Teacher", teacherNames.join(", ") || "Not assigned"],
+    ["Class", [titleCase(r.program), "all sessions"].filter(Boolean).join(" · ")],
+    ["Normal age range", formatAgeRange(r.minimum_age, r.maximum_age)],
+  ].filter(([, v]) => v);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <button type="button" aria-label="Close" onClick={() => !loading && onClose()} className="absolute inset-0 bg-brand-navy/40" />
+
+      <aside className="relative flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+        <div className={`h-1.5 shrink-0 ${r.program === "junior" ? "bg-brand-junior" : "bg-brand-sky"}`} />
+        <div className="flex items-start justify-between gap-3 border-b border-brand-sand/30 px-6 py-4">
+          <div className="min-w-0">
+            <h2 className="brand-title text-2xl leading-tight text-brand-navy">{r.student_name || "Student"}</h2>
+            <p className="mt-0.5 font-bold text-brand-navy">{r.course_title || "Class"}</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <ProgramTag program={r.program} />
+              <ExceptionStatus status={r.status} />
+            </div>
+          </div>
+          <button type="button" onClick={onClose} disabled={loading} className="focus-ring -mr-2 rounded-lg p-1.5 text-brand-navy hover:bg-brand-sand/15" aria-label="Close">
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          <dl className="grid gap-x-6 gap-y-3 rounded-2xl border border-brand-sand/40 bg-stone-50 p-4 text-sm sm:grid-cols-2">
+            {facts.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">{label}</dt>
+                <dd className="mt-0.5 font-semibold text-brand-navy">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <section>
+            <h3 className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">Why they're asking</h3>
+            <p className="whitespace-pre-wrap text-sm leading-6 text-brand-navy/80">{r.reason || "No reason given."}</p>
+          </section>
+
+          {r.age_exception_notes && (
+            <section>
+              <h3 className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">Class note</h3>
+              <p className="whitespace-pre-wrap text-sm leading-6 text-brand-navy/80">{r.age_exception_notes}</p>
+            </section>
+          )}
+
+          {!pending && (
+            <section>
+              <h3 className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">Decision</h3>
+              <p className="text-sm text-brand-navy">
+                {titleCase(r.status)}
+                {r.reviewed_by_name ? ` by ${r.reviewed_by_name}` : ""}
+                {r.reviewed_at ? ` on ${formatDate(r.reviewed_at)}` : ""}
+              </p>
+              {r.review_notes && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-stone-50 p-3 text-sm text-brand-navy/80">{r.review_notes}</p>}
+              {r.status === "approved" && (
+                <p className="mt-2 text-xs text-brand-taupe">
+                  The student can register for any session. During an open registration period they're held in line and added after it closes, if there's room.
+                </p>
+              )}
+            </section>
+          )}
+        </div>
+
+        {pending && (
+          <div className="shrink-0 space-y-3 border-t border-brand-sand/30 bg-stone-50 px-6 py-4">
+            {canApprove ? (
+              <>
+                <label className="block text-xs font-extrabold text-brand-navy">
+                  Note <span className="font-normal text-brand-taupe">(optional; the family sees it)</span>
+                  <textarea
+                    rows={2}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    disabled={loading}
+                    className="focus-ring mt-1.5 w-full rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-sm font-normal text-brand-navy"
+                  />
+                </label>
+                {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onReview("approved", notes)}
+                    disabled={loading}
+                    className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
+                  >
+                    {loading ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReview("denied", notes)}
+                    disabled={loading}
+                    className="focus-ring rounded-xl border border-brand-junior/35 bg-white px-4 py-2 text-sm font-extrabold text-[#9f3d39] hover:bg-brand-junior/5 disabled:opacity-50"
+                  >
+                    Deny
+                  </button>
+                </div>
+                <p className="text-xs text-brand-taupe">Applies to every session of this class this school year.</p>
+              </>
+            ) : (
+              <p className="text-xs text-brand-taupe">You can view requests. The class's teacher, or an admin with approval permission, decides.</p>
+            )}
+          </div>
+        )}
+      </aside>
     </div>
   );
 }
 
-function StatusPill({ status }) {
-  const label = titleCase(status || "pending");
-
+function ProgramTag({ program }) {
+  const junior = program === "junior";
   return (
-    <span className="rounded-full bg-brand-sand/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-brand-taupe">
-      {label}
+    <span
+      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+        junior ? "bg-brand-junior/15 text-[#9f3d39]" : "bg-brand-sky/20 text-brand-navy"
+      }`}
+    >
+      {junior ? "Junior class" : "Youth class"}
     </span>
   );
 }
 
-function Detail({ label, value }) {
-  return (
-    <div>
-      <div className="text-[11px] font-extrabold uppercase tracking-wide text-brand-taupe">
-        {label}
-      </div>
-      <div className="mt-0.5 text-sm font-bold text-brand-navy">
-        {value || "—"}
-      </div>
-    </div>
-  );
+function ExceptionStatus({ status }) {
+  const style =
+    status === "pending"
+      ? "bg-brand-gold/20 text-brand-navy"
+      : status === "approved"
+        ? "bg-emerald-50 text-emerald-800"
+        : status === "denied"
+          ? "bg-brand-junior/10 text-[#9f3d39]"
+          : "bg-stone-100 text-brand-taupe";
+  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${style}`}>{titleCase(status || "pending")}</span>;
 }
 
 function formatAgeRange(minimumAge, maximumAge) {
@@ -1249,23 +1265,6 @@ function titleCase(value) {
   return String(value || "")
     .replaceAll("_", " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function MetricCard({ label, value, emphasis = false }) {
-  return (
-    <div
-      className={`rounded-2xl border bg-white p-4 shadow-sm ${
-        emphasis ? "border-brand-gold/60" : "border-brand-sand/35"
-      }`}
-    >
-      <div className="text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
-        {label}
-      </div>
-      <div className="mt-1 text-2xl font-extrabold text-brand-navy">
-        {value}
-      </div>
-    </div>
-  );
 }
 
 function formatDateTime(value) {

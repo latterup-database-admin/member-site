@@ -2,18 +2,21 @@ import { useState } from "react";
 import { supabase } from "../../lib/supabase";
 
 // Admin proposal review: the Youth class type (sets the base price). Editable until the proposal is decided.
+// bare: no box of its own, for use inside a facts grid.
 
 const TYPES = ["Core", "Elective", "Enrichment"];
 const EDITABLE = ["submitted", "under_review", "revision_requested"];
 
-export default function ProposalClassType({ proposal, canEdit = false }) {
+export default function ProposalClassType({ proposal, canEdit = false, bare = false }) {
   const [value, setValue] = useState(proposal.proposed_category || "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
-  const box = "rounded-xl border border-brand-sand/30 bg-brand-sand/5 p-3";
-  const label = <p className="text-xs font-extrabold uppercase tracking-wide text-brand-taupe">Class type</p>;
+  const box = bare ? "" : "rounded-xl border border-brand-sand/30 bg-brand-sand/5 p-3";
+  const label = bare
+    ? <p className="text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">Class type</p>
+    : <p className="text-xs font-extrabold uppercase tracking-wide text-brand-taupe">Class type</p>;
 
   if (proposal.program !== "youth") {
     return (

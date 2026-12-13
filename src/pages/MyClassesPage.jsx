@@ -58,7 +58,9 @@ export default function MyClassesPage() {
   }, []);
 
   const groups = useMemo(() => groupClasses(classes), [classes]);
-  const pendingExceptions = classes.reduce((n, c) => n + (c.pending_exception_count ?? 0), 0);
+  // A request covers the whole class, so each session reports it: count it once per class.
+  const pendingExceptions = groups.reduce(
+    (n, g) => n + Math.max(0, ...g.sessions.map((s) => s.pending_exception_count ?? 0)), 0);
 
   return (
     <div className="space-y-6">
@@ -67,7 +69,7 @@ export default function MyClassesPage() {
           <GraduationCap size={22} />
         </div>
         <div>
-          <h1 className="brand-title text-3xl text-brand-navy">Teaching</h1>
+          <h1 className="brand-title text-3xl text-brand-navy">My Classes</h1>
           <p className="mt-1 max-w-3xl text-sm text-brand-taupe">
             Classes you teach or co-teach, and classes you've proposed.
           </p>

@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-
 import { Mail, MapPin, Phone, X } from "lucide-react";
 
 import { MemberAvatar } from "./FamilyCard";
@@ -8,276 +7,142 @@ import { formatPhone } from "../../data/directory";
 export default function FamilyDetailDrawer({ household, open, onClose }) {
   useEffect(() => {
     if (!open) return undefined;
-
-    function handleKeyDown(event) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    const onKey = (event) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open || !household) {
-    return null;
-  }
+  if (!open || !household) return null;
+
+  const a = household.address;
+  const location = [household.location?.city, household.location?.state].filter(Boolean).join(", ");
+  const students = [...household.youth, ...household.juniors];
 
   return (
-    <div className="fixed inset-0 z-50">
-      <button
-        type="button"
-        aria-label="Close family details"
-        onClick={onClose}
-        className="absolute inset-0 bg-brand-navy/30 backdrop-blur-[1px]"
-      />
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <button type="button" aria-label="Close family details" onClick={onClose} className="absolute inset-0 bg-brand-navy/40" />
 
-      <aside className="absolute right-0 top-0 flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
-        <header className="border-b border-brand-sand/40 px-6 py-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-taupe">
-                Member Directory
+      <aside className="relative flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-brand-sand/30 px-6 py-4">
+          <div className="min-w-0">
+            <h2 className="brand-title text-2xl leading-tight text-brand-navy">{household.familyName}</h2>
+            {a ? (
+              <p className="mt-1 flex items-start gap-1.5 text-sm text-brand-taupe">
+                <MapPin size={14} className="mt-0.5 shrink-0" />
+                <span>
+                  {[a.streetAddress, a.addressLine2].filter(Boolean).join(", ")}
+                  {(a.streetAddress || a.addressLine2) && <br />}
+                  {[a.city, a.state].filter(Boolean).join(", ")}
+                  {a.postalCode ? ` ${a.postalCode}` : ""}
+                </span>
               </p>
-
-              <h2 className="brand-title mt-1 text-3xl text-brand-navy">
-                {household.familyName}
-              </h2>
-
-              <LocationLine location={household.location} />
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="focus-ring rounded-full p-2 text-brand-taupe transition hover:bg-brand-sand/15 hover:text-brand-navy"
-            >
-              <X size={21} />
-            </button>
-          </div>
-        </header>
-
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          <div className="space-y-7">
-            {household.address && (
-              <section>
-                <SectionHeading>Address</SectionHeading>
-
-                <div className="flex items-start gap-3 rounded-xl bg-brand-sand/10 p-4 text-sm text-brand-navy">
-                  <MapPin
-                    size={18}
-                    className="mt-0.5 shrink-0 text-brand-taupe"
-                  />
-
-                  <div>
-                    {household.address.streetAddress && (
-                      <div>{household.address.streetAddress}</div>
-                    )}
-
-                    {household.address.addressLine2 && (
-                      <div>{household.address.addressLine2}</div>
-                    )}
-
-                    <div>
-                      {[household.address.city, household.address.state]
-                        .filter(Boolean)
-                        .join(", ")}
-                      {household.address.postalCode
-                        ? ` ${household.address.postalCode}`
-                        : ""}
-                    </div>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {household.adults.length > 0 && (
-              <section>
-                <SectionHeading>Adults</SectionHeading>
-
-                <div className="space-y-3">
-                  {household.adults.map((member) => (
-                    <MemberDetail key={member.id} member={member} />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {household.youth.length > 0 && (
-              <section>
-                <SectionHeading>Youth</SectionHeading>
-
-                <div className="space-y-3">
-                  {household.youth.map((member) => (
-                    <MemberDetail key={member.id} member={member} />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {household.juniors.length > 0 && (
-              <section>
-                <SectionHeading>Juniors</SectionHeading>
-
-                <div className="space-y-3">
-                  {household.juniors.map((member) => (
-                    <MemberDetail key={member.id} member={member} />
-                  ))}
-                </div>
-              </section>
+            ) : (
+              location && (
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-brand-taupe">
+                  <MapPin size={14} /> {location}
+                </p>
+              )
             )}
           </div>
+          <button type="button" onClick={onClose} className="focus-ring -mr-2 rounded-lg p-1.5 text-brand-navy hover:bg-brand-sand/15" aria-label="Close">
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {household.adults.length > 0 && (
+            <Group title="Adults">
+              {household.adults.map((member) => (
+                <MemberRow key={member.id} member={member} />
+              ))}
+            </Group>
+          )}
+          {students.length > 0 && (
+            <Group title="Students">
+              {students.map((member) => (
+                <MemberRow key={member.id} member={member} />
+              ))}
+            </Group>
+          )}
         </div>
       </aside>
     </div>
   );
 }
 
-function MemberDetail({ member }) {
+function Group({ title, children }) {
   return (
-    <div className="rounded-xl border border-brand-sand/45 p-4">
-      <div className="flex items-start gap-3">
-        <MemberAvatar member={member} />
+    <section>
+      <h3 className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">{title}</h3>
+      <ul className="divide-y divide-brand-sand/30 rounded-2xl border border-brand-sand/40">{children}</ul>
+    </section>
+  );
+}
 
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-extrabold text-brand-navy">
-              {member.displayName}
-            </h3>
+function MemberRow({ member }) {
+  const teaching = member.teaching ?? [];
+  const positions = member.servicePositions ?? [];
 
-            <MemberTypeBadge type={member.memberType} />
-            {member.isBringAFriend && (
-              <span className="text-xs font-semibold text-brand-gold">
-                Bring A Friend
-              </span>
-            )}
-          </div>
+  return (
+    <li className="flex items-start gap-3 px-4 py-3">
+      <MemberAvatar member={member} />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="font-extrabold text-brand-navy">{member.displayName}</span>
+          <TypeBadge type={member.memberType} />
+          {member.isBringAFriend && <span className="text-xs font-semibold text-brand-gold">Bring A Friend</span>}
+        </p>
 
-          <div className="mt-2 space-y-1.5">
+        {(member.workspaceEmail || member.phone) && (
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {member.workspaceEmail && (
-              <a
-                href={`mailto:${member.workspaceEmail}`}
-                className="flex items-center gap-2 text-sm text-brand-taupe transition hover:text-brand-navy"
-              >
-                <Mail size={15} />
+              <a href={`mailto:${member.workspaceEmail}`} className="inline-flex min-w-0 items-center gap-1.5 text-brand-taupe hover:text-brand-navy">
+                <Mail size={14} className="shrink-0" />
                 <span className="break-all">{member.workspaceEmail}</span>
               </a>
             )}
-
             {member.phone && (
-              <a
-                href={`tel:${member.phone}`}
-                className="flex items-center gap-2 text-sm text-brand-taupe transition hover:text-brand-navy"
-              >
-                <Phone size={15} />
-                {formatPhone(member.phone)}
+              <a href={`tel:${member.phone}`} className="inline-flex items-center gap-1.5 text-brand-taupe hover:text-brand-navy">
+                <Phone size={14} /> {formatPhone(member.phone)}
               </a>
             )}
+          </p>
+        )}
+
+        {positions.length > 0 && (
+          <p className="mt-1.5 text-sm font-semibold text-brand-navy">{positions.map((p) => p.title).join(" · ")}</p>
+        )}
+
+        {teaching.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
+            <span className="text-xs font-bold uppercase tracking-wide text-brand-taupe">Teaches</span>
+            {teaching.map((item) => (
+              <span
+                key={item.courseId}
+                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                  item.program === "junior" ? "bg-brand-junior/10 text-[#9f3d39]" : "bg-brand-sky/15 text-brand-navy"
+                }`}
+              >
+                {item.title}
+              </span>
+            ))}
           </div>
-
-          {member.teaching?.length > 0 && (
-            <div className="mt-4">
-              <div className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-brand-taupe">
-                Teaching
-              </div>
-
-              <div className="mt-2 space-y-2">
-                {member.teaching.map((item) => {
-                  const isJunior = item.program === "junior";
-
-                  return (
-                    <div
-                      key={item.courseId}
-                      className="flex flex-wrap items-center gap-2"
-                    >
-                      <span className="text-sm font-semibold text-brand-navy">
-                        {item.title}
-                      </span>
-
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
-                          isJunior
-                            ? "bg-brand-junior/15 text-[#9f3d39] ring-1 ring-brand-junior/30"
-                            : "bg-brand-sky/20 text-brand-navy ring-1 ring-brand-sky/35"
-                        }`}
-                      >
-                        {isJunior ? "Junior" : "Youth"}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {member.servicePositions?.length > 0 && (
-            <div className="mt-5 border-t border-brand-sand/40 pt-4">
-              <div className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-brand-taupe">
-                Service & Leadership
-              </div>
-
-              <div className="mt-2 space-y-1.5">
-                {member.servicePositions.map((position) => (
-                  <div
-                    key={position.id}
-                    className="text-sm font-semibold text-brand-navy"
-                  >
-                    {position.title}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        )}
       </div>
-    </div>
+    </li>
   );
 }
 
-function MemberTypeBadge({ type }) {
-  if (type === "junior") {
-    return (
-      <span className="rounded-full bg-brand-junior/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#9f3d39] ring-1 ring-brand-junior/30">
-        Junior
-      </span>
-    );
-  }
-
-  if (type === "youth") {
-    return (
-      <span className="rounded-full bg-brand-sky/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-navy ring-1 ring-brand-sky/35">
-        Youth
-      </span>
-    );
-  }
-
+function TypeBadge({ type }) {
+  if (type === "adult" || !type) return null;
+  const junior = type === "junior";
   return (
-    <span className="rounded-full bg-brand-sand/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-navy ring-1 ring-brand-sand/40">
-      Adult
+    <span
+      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+        junior ? "bg-brand-junior/15 text-[#9f3d39]" : "bg-brand-sky/20 text-brand-navy"
+      }`}
+    >
+      {junior ? "Junior" : "Youth"}
     </span>
-  );
-}
-
-function LocationLine({ location }) {
-  const label = [location?.city, location?.state].filter(Boolean).join(", ");
-
-  if (!label) {
-    return null;
-  }
-
-  return (
-    <div className="mt-1 flex items-center gap-1.5 text-sm text-brand-taupe">
-      <MapPin size={15} />
-      {label}
-    </div>
-  );
-}
-
-function SectionHeading({ children }) {
-  return (
-    <h3 className="mb-3 text-xs font-extrabold uppercase tracking-[0.14em] text-brand-taupe">
-      {children}
-    </h3>
   );
 }

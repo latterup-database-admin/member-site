@@ -27,9 +27,9 @@ const navItems = [
   { to: "/classes", label: "Class Catalog", icon: BookOpen },
   { to: "/registration", label: "Registration", icon: CalendarDays },
   { to: "/contributions", label: "Contributions", icon: HandHeart },
-  { to: "/forms", label: "Forms", icon: FileText },
+  // { to: "/forms", label: "Forms", icon: FileText },
   { to: "/payments", label: "Payments", icon: CreditCard },
-  { to: "/directory", label: "Directory", icon: Users },
+  // { to: "/directory", label: "Directory", icon: Users },
   { to: "/account", label: "Account", icon: Settings },
 ];
 

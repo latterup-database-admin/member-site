@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  BookOpen,
   ExternalLink,
   HandHeart,
   Search,
-  Users,
   X,
 } from "lucide-react";
 
@@ -189,7 +187,7 @@ export default function ContributionsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState("open");
   const [selected, setSelected] = useState(null);
   const [yearId, setYearId] = useState("");
 
@@ -264,6 +262,8 @@ export default function ContributionsPage() {
     ? yearId
     : yearTabs[yearTabs.length - 1]?.id;
 
+  const activeYearName = yearTabs.find((y) => y.id === activeYearId)?.name;
+
   const filteredOpportunities = useMemo(() => {
     const needle = search.trim().toLowerCase();
 
@@ -329,24 +329,14 @@ export default function ContributionsPage() {
               Contributions
             </h1>
             <p className="mt-1 text-sm text-brand-taupe">
-              Browse available contribution opportunities for your family.
+              Your family's contributions, and opportunities to claim.
             </p>
           </div>
         </div>
       </header>
 
-      <MyContributions
-        applications={myApplications}
-        error={applicationsError}
-        loading={loading}
-      />
-
       {yearTabs.length > 1 && (
-        <div
-          className="flex flex-wrap gap-2"
-          role="tablist"
-          aria-label="School year"
-        >
+        <div className="inline-flex rounded-xl border border-brand-sand/50 bg-white p-1" role="tablist" aria-label="School year">
           {yearTabs.map((y, index) => (
             <button
               key={y.id}
@@ -354,9 +344,9 @@ export default function ContributionsPage() {
               role="tab"
               aria-selected={activeYearId === y.id}
               onClick={() => setYearId(y.id)}
-              className={
-                activeYearId === y.id ? "btn-primary" : "btn-secondary"
-              }
+              className={`rounded-lg px-3 py-1.5 text-sm font-bold transition ${
+                activeYearId === y.id ? "bg-brand-navy text-white" : "text-brand-navy hover:bg-brand-sand/15"
+              }`}
             >
               {index === 0 ? "This year" : "Next year"} · {y.name}
             </button>
@@ -364,29 +354,36 @@ export default function ContributionsPage() {
         </div>
       )}
 
-      <section className="rounded-3xl border border-brand-sand/40 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative w-full lg:max-w-md">
-            <Search
-              size={18}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-taupe"
-            />
+      <MyContributions
+        applications={myApplications.filter((a) => !activeYearName || a.schoolYearName === activeYearName)}
+        yearName={activeYearName}
+        error={applicationsError}
+        loading={loading}
+      />
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-lg font-extrabold text-brand-navy">Opportunities</h2>
+          <p className="text-sm text-brand-taupe">Open a card to see the details and claim it.</p>
+        </div>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative w-full lg:max-w-sm">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-taupe" />
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search contributions"
-              className="w-full rounded-xl border border-brand-sand/60 bg-white py-2.5 pl-10 pr-3 text-sm text-brand-navy outline-none transition placeholder:text-brand-taupe/50 focus:border-brand-sky focus:ring-2 focus:ring-brand-sky/20"
+              className="w-full rounded-xl border border-brand-sand/60 bg-white py-2 pl-9 pr-3 text-sm text-brand-navy outline-none placeholder:text-brand-taupe/50 focus:border-brand-sky focus:ring-2 focus:ring-brand-sky/20"
             />
           </div>
-
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {FILTERS.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setFilter(item.key)}
-                className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                   filter === item.key
                     ? "bg-brand-navy text-white"
                     : "border border-brand-sand/50 bg-white text-brand-navy hover:border-brand-sky"
@@ -396,6 +393,7 @@ export default function ContributionsPage() {
               </button>
             ))}
           </div>
+          <span className="text-xs text-brand-taupe lg:ml-auto">{loading ? "" : `${filteredOpportunities.length} shown`}</span>
         </div>
       </section>
 
@@ -406,11 +404,11 @@ export default function ContributionsPage() {
       )}
 
       {loading ? (
-        <div className="rounded-3xl border border-brand-sand/40 bg-white p-8 text-center text-sm text-brand-taupe shadow-sm">
+        <div className="rounded-2xl border border-brand-sand/40 bg-white p-6 text-center text-sm text-brand-taupe shadow-sm">
           Loading contribution opportunities…
         </div>
       ) : filteredOpportunities.length === 0 ? (
-        <div className="rounded-3xl border border-brand-sand/40 bg-white p-8 text-center shadow-sm">
+        <div className="rounded-2xl border border-brand-sand/40 bg-white p-6 text-center shadow-sm">
           <div className="font-bold text-brand-navy">
             No contributions match those filters.
           </div>
@@ -419,15 +417,11 @@ export default function ContributionsPage() {
           </p>
         </div>
       ) : (
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredOpportunities.map((opportunity) => (
-            <ContributionCard
-              key={opportunity.id}
-              opportunity={opportunity}
-              onOpen={() => setSelected(opportunity)}
-            />
+        <div className="space-y-5">
+          {groupBySection(filteredOpportunities).map(({ section, items }) => (
+            <OpportunitySection key={section.key} section={section} items={items} onOpen={setSelected} />
           ))}
-        </section>
+        </div>
       )}
 
       {selected && (
@@ -443,42 +437,92 @@ export default function ContributionsPage() {
   );
 }
 
+const SECTIONS = [
+  { key: "leadership", title: "Leadership & Board", types: ["Administration"] },
+  { key: "committees", title: "Committees", types: ["Committee"] },
+  { key: "specialists", title: "Specialists", types: ["Specialist"] },
+  { key: "junior_teaching", title: "Junior Teaching", types: ["Junior Teacher"] },
+  { key: "youth_teaching", title: "Youth Teaching", types: ["Youth Teacher"] },
+  { key: "other", title: "Other", types: [] },
+];
+
+function sectionFor(o) {
+  const t = o.contributionType;
+  if (t === "Teaching") {
+    // General teaching contributions go with their program's teaching section.
+    const p = o.appliesToPrograms ?? [];
+    if (p.length === 1 && p[0] === "junior") return "junior_teaching";
+    if (p.length === 1 && p[0] === "youth") return "youth_teaching";
+    return /junior/i.test(o.title) ? "junior_teaching" : "youth_teaching";
+  }
+  return SECTIONS.find((s) => s.types.includes(t))?.key || "other";
+}
+
+function groupBySection(list) {
+  return SECTIONS.map((section) => ({ section, items: list.filter((o) => sectionFor(o) === section.key) }))
+    .filter((g) => g.items.length > 0);
+}
+
+// One short line: "Full Year · Weekly", without filler like "Both" or "N/A".
+function cardDetails(o) {
+  const { youth, junior } = coverageByProgram(o);
+  const fullYouth = youth.includes("fall") && youth.includes("spring");
+  const fullJunior = ["fall_session_1", "fall_session_2", "spring_session_1", "spring_session_2"].every((p) => junior.includes(p));
+  let when = "";
+  if ((youth.length || junior.length) && (!youth.length || fullYouth) && (!junior.length || fullJunior)) when = "Full Year";
+  else if (youth.length || junior.length) when = [...youth, ...junior].map(periodLabel).join(" + ");
+  const filler = (v) => !v || /^(n\/?a|both|none|-)$/i.test(String(v).trim());
+  return [when, o.coverageChoiceMode === "choose_period" ? "Choose a session" : "", o.cycle, o.ageGroup]
+    .filter((v) => !filler(v))
+    .join(" · ");
+}
+
+function OpportunitySection({ section, items, onOpen }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="mb-2 flex w-full items-center gap-2 text-left"
+      >
+        <span className="text-base font-extrabold text-brand-navy">{section.title}</span>
+        <span className="rounded-full bg-brand-sand/20 px-2 py-0.5 text-xs font-bold text-brand-taupe">{items.length}</span>
+        <span className="h-px flex-1 bg-brand-sand/40" />
+        <span className="text-xs font-bold text-brand-taupe">{open ? "Hide" : "Show"}</span>
+      </button>
+      {open && (
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {items.map((opportunity) => (
+            <ContributionCard key={opportunity.id} opportunity={opportunity} onOpen={() => onOpen(opportunity)} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ContributionCard({ opportunity, onOpen }) {
   const isUnavailable = opportunity.availabilityStatus !== "open";
   const hasMyClaim = Boolean(opportunity.myApplicationStatus);
-  const KindIcon = opportunity.isTeaching ? BookOpen : Users;
+  const showProgram = !opportunity.isTeaching;
+  const details = cardDetails(opportunity);
 
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-brand-sand/45 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-brand-sky hover:shadow-md">
-      <div className={`h-1.5 ${programAccentClass(opportunity)}`} />
-
-      <div className="flex flex-1 flex-col p-5">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap gap-2">
-              <span
-                className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${programBadgeClass(opportunity)}`}
-              >
-                {programScopeLabel(opportunity)}
-              </span>
-
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${contributionKindClass(opportunity)}`}
-              >
-                <KindIcon size={11} />
-                {contributionKindLabel(opportunity)}
-              </span>
-
-              {opportunity.contributionType && (
-                <span className="rounded-full bg-brand-sand/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-brand-navy">
-                  {opportunity.contributionType}
-                </span>
-              )}
-            </div>
-          </div>
-
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group flex h-full flex-col overflow-hidden rounded-xl border border-brand-sand/45 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand-sky hover:shadow-md"
+    >
+      <span className={`block h-1 w-full ${programAccentClass(opportunity)}`} />
+      <span className="flex flex-1 flex-col px-3 py-2.5">
+        <span className="flex items-start justify-between gap-2">
+          <span className="block font-extrabold leading-snug text-brand-navy group-hover:underline">
+            {opportunity.title}
+          </span>
           <span
-            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
               hasMyClaim
                 ? "bg-brand-sky/20 text-brand-navy"
                 : isUnavailable
@@ -486,56 +530,21 @@ function ContributionCard({ opportunity, onOpen }) {
                   : "bg-emerald-50 text-emerald-800"
             }`}
           >
-            {availabilityLabel(opportunity)}
+            {hasMyClaim ? "Claimed" : availabilityLabel(opportunity)}
           </span>
+        </span>
 
-          <div className="col-span-2 min-w-0">
-            <h2 className="brand-title text-2xl leading-tight text-brand-navy">
-              {opportunity.title}
-            </h2>
-            <div className="mt-1.5 text-xs font-bold leading-relaxed text-brand-taupe">
-              {coverageDisplayLabel(opportunity)}
-            </div>
-          </div>
-        </div>
-
-        {opportunity.description && (
-          <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-brand-taupe">
-            {opportunity.description}
-          </p>
-        )}
-
-        <dl className="mt-5 space-y-2 text-sm text-brand-taupe">
-          {opportunity.cycle && (
-            <div className="flex items-start gap-2">
-              <span className="mt-0.5 w-20 shrink-0 text-xs font-extrabold uppercase tracking-wide text-brand-taupe/70">
-                Cycle
-              </span>
-              <span>{opportunity.cycle}</span>
-            </div>
+        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-brand-taupe">
+          {showProgram && (
+            <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${programBadgeClass(opportunity)}`}>
+              {programScopeLabel(opportunity)}
+            </span>
           )}
+          {details}
+        </span>
 
-          {opportunity.ageGroup && (
-            <div className="flex items-start gap-2">
-              <span className="mt-0.5 w-20 shrink-0 text-xs font-extrabold uppercase tracking-wide text-brand-taupe/70">
-                Group
-              </span>
-              <span>{opportunity.ageGroup}</span>
-            </div>
-          )}
-        </dl>
-
-        <div className="mt-auto pt-5">
-          <button
-            type="button"
-            onClick={onOpen}
-            className="focus-ring w-full rounded-xl border-2 border-brand-navy px-4 py-2.5 text-sm font-extrabold text-brand-navy transition hover:bg-brand-navy hover:text-white"
-          >
-            View contribution details
-          </button>
-        </div>
-      </div>
-    </article>
+      </span>
+    </button>
   );
 }
 
@@ -865,51 +874,58 @@ function Detail({ label, value }) {
   );
 }
 
-function MyContributions({ applications, error, loading }) {
+const STATUS_STYLE = {
+  approved: "bg-emerald-50 text-emerald-800",
+  active: "bg-emerald-50 text-emerald-800",
+  completed: "bg-emerald-50 text-emerald-800",
+  submitted: "bg-brand-sky/20 text-brand-navy",
+  under_review: "bg-brand-gold/25 text-brand-navy",
+  denied: "bg-red-50 text-red-800",
+  withdrawn: "bg-stone-100 text-brand-taupe",
+};
+
+function MyContributions({ applications, yearName, error, loading }) {
+  const [showClosed, setShowClosed] = useState(false);
+  const closed = (a) => ["withdrawn", "denied", "cancelled"].includes(a.status);
+  const current = applications.filter((a) => !closed(a));
+  const shown = showClosed ? applications : current;
+  const hiddenCount = applications.length - current.length;
+
   return (
-    <section className="rounded-3xl border border-brand-sand/40 bg-white p-5 shadow-sm sm:p-6">
-      <h2 className="text-xl font-extrabold text-brand-navy">
-        My Contributions
-      </h2>
-      <p className="mt-1 text-sm text-brand-taupe">
-        Track the status of your contribution claims.
-      </p>
-      {error && (
-        <p className="mt-3 text-sm text-brand-junior" role="alert">
-          {error}
-        </p>
-      )}
+    <section className="rounded-2xl border border-brand-sand/40 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-extrabold text-brand-navy">My Contributions{yearName ? ` · ${yearName}` : ""}</h2>
+      {error && <p className="mt-2 text-sm text-brand-junior" role="alert">{error}</p>}
       {loading && applications.length === 0 ? (
-        <p className="mt-4 text-sm text-brand-taupe">
-          Loading your applications…
-        </p>
-      ) : applications.length === 0 ? (
-        <p className="mt-4 text-sm text-brand-taupe">
-          You haven't submitted any contribution claims yet.
+        <p className="mt-2 text-sm text-brand-taupe">Loading…</p>
+      ) : shown.length === 0 ? (
+        <p className="mt-2 text-sm text-brand-taupe">
+          {applications.length ? "No current contributions for this year." : "You haven't claimed a contribution for this year yet."}
         </p>
       ) : (
-        <div className="mt-4 space-y-3">
-          {applications.map((application) => (
-            <article
-              key={application.id}
-              className="rounded-2xl border border-brand-sand/40 p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-brand-navy">
-                    {application.opportunityTitle}
-                  </h3>
-                  <p className="mt-1 text-xs text-brand-taupe">
-                    {application.schoolYearName}
-                  </p>
-                </div>
-                <span className="rounded-full bg-brand-sky/15 px-3 py-1 text-xs font-bold text-brand-navy">
+        <ul className="mt-3 divide-y divide-brand-sand/30 border-t border-brand-sand/30">
+          {shown.map((application) => {
+            const classes = (application.linkedClassProposals || []).map((p) => p.proposed_title || p.title).filter(Boolean);
+            return (
+              <li key={application.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <span className="font-semibold text-brand-navy">{application.opportunityTitle}</span>
+                {classes.length > 0 && <span className="text-xs text-brand-taupe">for {classes.join(", ")}</span>}
+                {application.submittedAt && (
+                  <span className="text-xs text-brand-taupe">
+                    · {new Date(application.submittedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                  </span>
+                )}
+                <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-bold ${STATUS_STYLE[application.status] || "bg-brand-sand/20 text-brand-navy"}`}>
                   {formatStatus(application.status)}
                 </span>
-              </div>
-            </article>
-          ))}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {hiddenCount > 0 && (
+        <button type="button" onClick={() => setShowClosed((v) => !v)} className="mt-2 text-xs font-bold text-brand-navy underline">
+          {showClosed ? "Hide withdrawn and denied" : `Show withdrawn and denied (${hiddenCount})`}
+        </button>
       )}
     </section>
   );

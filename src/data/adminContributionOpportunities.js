@@ -34,7 +34,6 @@ export async function saveAdminContributionOpportunity(values) {
       p_public_info_url: values.public_info_url || null,
       p_internal_info_url: values.internal_info_url || null,
       p_other_resources_url: values.other_resources_url || null,
-      p_school_year_id: values.school_year_id || null,
     },
   );
 
@@ -66,6 +65,7 @@ export async function createAdminContributionOpportunity(values) {
       p_public_info_url: values.public_info_url || null,
       p_internal_info_url: values.internal_info_url || null,
       p_other_resources_url: values.other_resources_url || null,
+      p_school_year_id: values.school_year_id || null,
     },
   );
 

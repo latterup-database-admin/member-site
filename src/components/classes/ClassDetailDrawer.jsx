@@ -3,339 +3,216 @@ import { useEffect, useMemo, useState } from "react";
 import { formatMeeting, periodLabel } from "../../data/classes";
 import { ClassActionButton } from "./ClassActionDialog";
 import { fundedPriceText, priceText } from "../../lib/classPrice";
+import ChangeTeacherDialog from "./ChangeTeacherDialog";
+import AudienceBadge from "./AudienceBadge";
+import { usePermissions } from "../../contexts/PermissionContext";
+import { audience } from "../../lib/classAudience";
+
+const SHORT_PERIOD = {
+  fall: "Fall",
+  spring: "Spring",
+  year_long: "Year Long",
+  fall_session_1: "Fall 1",
+  fall_session_2: "Fall 2",
+  spring_session_1: "Spring 1",
+  spring_session_2: "Spring 2",
+};
+
+const TYPE_STYLES = {
+  Core: "bg-brand-navy/10 text-brand-navy ring-1 ring-brand-navy/20",
+  Elective: "bg-brand-sky/20 text-brand-navy ring-1 ring-brand-sky/35",
+  Enrichment: "bg-brand-gold/20 text-brand-navy ring-1 ring-brand-gold/35",
+};
 
 export default function ClassDetailDrawer({ offering, onClose }) {
   const offerings = useMemo(() => {
     if (!offering) return [];
-
     return offering.offerings?.length ? offering.offerings : [offering];
   }, [offering]);
 
   const [selectedOfferingId, setSelectedOfferingId] = useState(null);
+  const [changingTeacher, setChangingTeacher] = useState(false);
+  const { hasPermission } = usePermissions();
 
   useEffect(() => {
     if (!offering) {
       setSelectedOfferingId(null);
       return;
     }
-
-    const firstOffering = offering.offerings?.[0] ?? offering;
-
-    setSelectedOfferingId(firstOffering.id);
+    setSelectedOfferingId((offering.offerings?.[0] ?? offering).id);
   }, [offering]);
+
+  useEffect(() => {
+    if (!offering) return undefined;
+    const onKey = (e) => e.key === "Escape" && !changingTeacher && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [offering, changingTeacher, onClose]);
 
   if (!offering) return null;
 
-  const selectedOffering =
-    offerings.find((item) => item.id === selectedOfferingId) ?? offerings[0];
-
-  const instructors =
-    offering.instructors?.map((instructor) => instructor.name).join(", ") ||
-    selectedOffering?.instructors
-      ?.map((instructor) => instructor.name)
-      .join(", ") ||
-    "Instructor TBD";
-
-  const multipleOfferings = offerings.length > 1;
+  const selected = offerings.find((item) => item.id === selectedOfferingId) ?? offerings[0];
+  const multiple = offerings.length > 1;
+  const type = classType(offering.category);
+  const teacherNames =
+    (selected?.instructors?.length ? selected.instructors : offering.instructors)
+      ?.map((i) => i.name)
+      .join(", ") || "Instructor TBD";
+  const funded = fundedPriceText(selected);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        type="button"
-        onClick={onClose}
-        className="absolute inset-0 bg-brand-navy/45"
-        aria-label="Close class details"
-      />
+      <button type="button" onClick={onClose} className="absolute inset-0 bg-brand-navy/45" aria-label="Close class details" />
 
-      <aside className="relative h-full w-full max-w-xl overflow-y-auto bg-white shadow-2xl">
-        <div
-          className={`h-2 ${
-            offering.program === "junior" ? "bg-brand-junior" : "bg-brand-sky"
-          }`}
-        />
+      <aside className="relative flex h-full w-full max-w-xl flex-col overflow-y-auto bg-white shadow-2xl">
+        <div className={`h-1.5 shrink-0 ${audience(offering).accent}`} />
 
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-brand-sand/35 bg-white/95 px-5 py-4 backdrop-blur">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-taupe">
-              Class details
-            </p>
-
-            <p className="brand-title text-xl text-brand-navy">
-              {offering.title}
-            </p>
+        {/* Header: title and the same tags as the card */}
+        <div className="sticky top-0 z-10 border-b border-brand-sand/35 bg-white/95 px-6 py-4 backdrop-blur">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="brand-title text-2xl leading-tight text-brand-navy">{offering.title}</h2>
+            <button type="button" onClick={onClose} className="focus-ring -mr-2 rounded-lg p-1.5 text-brand-navy hover:bg-brand-sand/15" aria-label="Close">
+              <X size={20} />
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="focus-ring rounded-lg p-2 text-brand-navy transition hover:bg-brand-sand/15"
-            aria-label="Close"
-          >
-            <X />
-          </button>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <AudienceBadge offering={offering} />
+            {type && (
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${TYPE_STYLES[type]}`}>{type}</span>
+            )}
+            {!multiple && selected?.offeringPeriod && (
+              <span className="rounded-full bg-brand-sand/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-brand-navy">
+                {periodLabel(selected.offeringPeriod)}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="space-y-6 p-5 sm:p-6">
-          <div className="flex flex-wrap gap-2">
-            <Pill>{offering.program === "junior" ? "Junior" : "Youth"}</Pill>
+        <div className="flex-1 space-y-5 px-6 py-5">
+          {/* Sessions with seats, to compare at a glance */}
+          {multiple && (
+            <div role="tablist" aria-label="Sessions" className="flex flex-wrap gap-1.5">
+              {offerings.map((item) => {
+                const active = item.id === selected?.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedOfferingId(item.id)}
+                    className={`focus-ring rounded-xl border px-3 py-1.5 text-left text-xs transition ${
+                      active ? "border-brand-navy bg-brand-navy text-white" : "border-brand-sand/60 bg-white text-brand-navy hover:border-brand-sky"
+                    }`}
+                  >
+                    <span className="block font-extrabold">{sessionName(item, offerings)}</span>
+                    <span className={`block font-semibold ${active ? "text-white/80" : item.isFull ? "text-[#9f3d39]" : "text-brand-taupe"}`}>
+                      {seatsText(item)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-            {getAvailablePeriods(offering).map((period) => (
-              <Pill key={period}>{periodLabel(period)}</Pill>
-            ))}
-
-            {!multipleOfferings && offering.catalogGroup && (
-              <Pill>{offering.catalogGroup}</Pill>
-            )}
-
-            {offering.category && <Pill>{offering.category}</Pill>}
-          </div>
+          {/* Facts for the chosen session */}
+          {selected && (
+            <dl className="grid gap-x-6 gap-y-3 rounded-2xl border border-brand-sand/40 bg-stone-50 p-4 text-sm sm:grid-cols-2">
+              <Fact label="Teacher">
+                {teacherNames}
+                {hasPermission("admin.classes.approve") && (
+                  <button type="button" onClick={() => setChangingTeacher(true)} className="ml-2 text-xs font-bold text-brand-navy underline">
+                    Change
+                  </button>
+                )}
+              </Fact>
+              <Fact label="Meets">
+                {selected.scheduleMode === "flexible"
+                  ? "Flexible / anytime"
+                  : selected.meetings?.length
+                    ? selected.meetings.map((m, i) => <span key={i} className="block">{formatMeeting(m)}</span>)
+                    : "Schedule TBD"}
+              </Fact>
+              <Fact label="Price">
+                {priceText(selected)}
+                {funded && <span className="block text-xs font-semibold text-brand-taupe">State-funded: {funded}</span>}
+              </Fact>
+              <Fact label="Seats">{seatsText(selected, true)}</Fact>
+            </dl>
+          )}
 
           <section>
-            <h2 className="brand-title text-lg text-brand-navy">
-              About this class
-            </h2>
-
-            <p className="mt-2 whitespace-pre-line text-sm leading-7 text-brand-taupe">
+            <h3 className="text-sm font-extrabold uppercase tracking-wide text-brand-taupe">About this class</h3>
+            <p className="mt-1.5 whitespace-pre-line text-sm leading-7 text-brand-navy/80">
               {offering.description || "Class description coming soon."}
             </p>
           </section>
 
-          {multipleOfferings && (
+          {selected?.prerequisites && (
             <section>
-              <h2 className="brand-title text-lg text-brand-navy">Sessions</h2>
-              <div
-                className="mt-2 flex flex-wrap gap-1.5"
-                role="tablist"
-                aria-label="Sessions"
-              >
-                {offerings.map((item) => {
-                  const selected = item.id === selectedOffering?.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => setSelectedOfferingId(item.id)}
-                      className={`focus-ring rounded-full border px-3 py-1 text-xs font-bold transition ${
-                        selected
-                          ? "border-brand-navy bg-brand-navy text-white"
-                          : "border-brand-sand/60 bg-white text-brand-navy hover:border-brand-sky"
-                      }`}
-                    >
-                      {offeringChoiceLabel(item, offerings)}
-                    </button>
-                  );
-                })}
-              </div>
+              <h3 className="text-sm font-extrabold uppercase tracking-wide text-brand-taupe">Prerequisites</h3>
+              <p className="mt-1.5 text-sm leading-6 text-brand-navy/80">{selected.prerequisites}</p>
             </section>
           )}
 
-          {selectedOffering && (
-            <>
-              <section className="grid gap-3 rounded-2xl border border-brand-sand/40 bg-stone-50 p-4 sm:grid-cols-2">
-                <Detail label="Instructor" value={instructors} />
-
-                <Detail
-                  label="Price"
-                  value={
-                    fundedPriceText(selectedOffering)
-                      ? `${priceText(selectedOffering)} · State-funded ${fundedPriceText(selectedOffering)}`
-                      : priceText(selectedOffering)
-                  }
-                />
-
-                <Detail
-                  label="Availability"
-                  value={
-                    selectedOffering.isFull
-                      ? "Full — waitlist available"
-                      : availabilityText(selectedOffering)
-                  }
-                />
-
-                <Detail
-                  label="Term / Session"
-                  value={periodLabel(selectedOffering.offeringPeriod)}
-                />
-
-                {selectedOffering.catalogGroup && (
-                  <Detail
-                    label="Age range"
-                    value={selectedOffering.catalogGroup}
-                  />
-                )}
-              </section>
-
-              <section>
-                <h2 className="brand-title text-lg text-brand-navy">
-                  Schedule
-                </h2>
-
-                <div className="mt-2 space-y-2">
-                  {selectedOffering.scheduleMode === "flexible" ? (
-                    <div className="rounded-xl border border-brand-sky/35 bg-brand-sky/10 px-4 py-3 text-sm font-semibold text-brand-navy">
-                      Flexible / anytime — this class does not have a fixed
-                      weekly meeting time.
-                    </div>
-                  ) : selectedOffering.meetings?.length ? (
-                    selectedOffering.meetings.map((meeting, index) => (
-                      <div
-                        key={`${meeting.dayOfWeek}-${meeting.startTime}-${index}`}
-                        className="rounded-xl border border-brand-sand/35 px-4 py-3 text-sm font-semibold text-brand-navy"
-                      >
-                        {formatMeeting(meeting)}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-sm text-brand-taupe">Schedule TBD</p>
-                  )}
-                </div>
-              </section>
-
-              {selectedOffering.prerequisites && (
-                <section>
-                  <h2 className="brand-title text-lg text-brand-navy">
-                    Prerequisites
-                  </h2>
-
-                  <p className="mt-2 text-sm leading-6 text-brand-taupe">
-                    {selectedOffering.prerequisites}
-                  </p>
-                </section>
-              )}
-
-              {(selectedOffering.syllabusUrl ||
-                selectedOffering.introVideoUrl) && (
-                <section>
-                  <h2 className="brand-title text-lg text-brand-navy">
-                    Class resources
-                  </h2>
-
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {selectedOffering.syllabusUrl && (
-                      <ResourceLink
-                        href={selectedOffering.syllabusUrl}
-                        icon={FileText}
-                      >
-                        View syllabus
-                      </ResourceLink>
-                    )}
-
-                    {selectedOffering.introVideoUrl && (
-                      <ResourceLink
-                        href={selectedOffering.introVideoUrl}
-                        icon={PlayCircle}
-                      >
-                        Watch intro video
-                      </ResourceLink>
-                    )}
-                  </div>
-                </section>
-              )}
-
-              <ClassActionButton course={offering} offerings={offerings} />
-            </>
+          {(selected?.syllabusUrl || selected?.introVideoUrl) && (
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold">
+              {selected.syllabusUrl && <ResourceLink href={selected.syllabusUrl} icon={FileText}>Syllabus</ResourceLink>}
+              {selected.introVideoUrl && <ResourceLink href={selected.introVideoUrl} icon={PlayCircle}>Intro video</ResourceLink>}
+            </div>
           )}
         </div>
+
+        <div className="px-6">
+          <ClassActionButton course={offering} offerings={offerings} />
+        </div>
       </aside>
+
+      {changingTeacher && selected && (
+        <ChangeTeacherDialog classOfferingId={selected.id} onClose={() => setChangingTeacher(false)} />
+      )}
     </div>
   );
 }
 
-function Pill({ children }) {
-  return (
-    <span className="rounded-full bg-brand-sand/20 px-3 py-1 text-xs font-extrabold text-brand-navy">
-      {children}
-    </span>
-  );
-}
-
-function Detail({ label, value }) {
+function Fact({ label, children }) {
   return (
     <div>
-      <p className="text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">
-        {label}
-      </p>
-
-      <p className="mt-1 font-extrabold text-brand-navy">{value}</p>
+      <dt className="text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">{label}</dt>
+      <dd className="mt-0.5 font-bold text-brand-navy">{children}</dd>
     </div>
   );
 }
 
 function ResourceLink({ href, icon: Icon, children }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="focus-ring inline-flex items-center gap-2 rounded-xl border border-brand-sand/50 px-3 py-2 text-sm font-extrabold text-brand-navy transition hover:bg-brand-sky/10"
-    >
-      <Icon size={16} />
+    <a href={href} target="_blank" rel="noreferrer" className="focus-ring inline-flex items-center gap-1.5 text-brand-navy underline-offset-2 hover:underline">
+      <Icon size={16} className="text-brand-sky" />
       {children}
-      <ExternalLink size={13} />
+      <ExternalLink size={12} className="text-brand-taupe" />
     </a>
   );
 }
 
-function getAvailablePeriods(offering) {
-  if (offering.offeringPeriods?.length) {
-    return offering.offeringPeriods;
-  }
-
-  if (offering.offeringPeriod) {
-    return [offering.offeringPeriod];
-  }
-
-  return [];
+// "Spring 1", or with the age group when two sessions share a term.
+function sessionName(item, all) {
+  const base = SHORT_PERIOD[item.offeringPeriod] || periodLabel(item.offeringPeriod) || "Session";
+  const same = all.filter((o) => o.offeringPeriod === item.offeringPeriod);
+  if (same.length === 1) return base;
+  return `${base} · ${audience(item).short}`;
 }
 
-function offeringChoiceLabel(offering, allOfferings) {
-  const base = periodLabel(offering.offeringPeriod) || "Offering";
-
-  const samePeriod = allOfferings.filter(
-    (item) => item.offeringPeriod === offering.offeringPeriod,
-  );
-
-  if (samePeriod.length === 1) {
-    return base;
-  }
-
-  const details = [];
-
-  if (offering.catalogGroup) {
-    details.push(offering.catalogGroup);
-  }
-
-  if (offering.meetings?.[0]) {
-    details.push(formatMeeting(offering.meetings[0]));
-  }
-
-  return details.length ? `${base} — ${details.join(" · ")}` : base;
+function seatsText(item, long = false) {
+  if (item.isFull) return long ? "Full — waitlist available" : "Waitlist";
+  if (item.seatsRemaining == null) return long ? "No class size limit" : "Open";
+  const n = item.seatsRemaining;
+  return `${n} ${n === 1 ? "seat" : "seats"} left`;
 }
 
-function availabilityText(offering) {
-  if (offering.seatsRemaining === null) {
-    return "Open";
-  }
-
-  return `${offering.seatsRemaining} ${
-    offering.seatsRemaining === 1 ? "seat" : "seats"
-  } available`;
-}
-
-function ageText(offering) {
-  if (offering.minimumAge !== null && offering.maximumAge !== null) {
-    return `Recommended ages ${offering.minimumAge}–${offering.maximumAge}.`;
-  }
-
-  if (offering.minimumAge !== null) {
-    return `Recommended for ages ${offering.minimumAge} and up.`;
-  }
-
-  if (offering.maximumAge !== null) {
-    return `Recommended through age ${offering.maximumAge}.`;
-  }
-
-  return offering.catalogGroup || "See catalog grouping for guidance.";
+function classType(value) {
+  const v = String(value ?? "").toLowerCase();
+  if (v.includes("core")) return "Core";
+  if (v.includes("elective")) return "Elective";
+  if (v.includes("enrichment")) return "Enrichment";
+  return null;
 }

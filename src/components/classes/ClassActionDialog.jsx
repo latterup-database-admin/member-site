@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { formatMeeting, periodLabel } from "../../data/classes";
-import { addToPlan, loadClassPlans } from "../../data/classPlans";
+import { addToPlan, loadClassPlans, requestClassException } from "../../data/classPlans";
 import { classPrice, priceText } from "../../lib/classPrice";
 import { registerStudentForOffering } from "../../data/registration";
 import { classesConflict, periodSort } from "./WeeklySchedule";
@@ -84,12 +84,21 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
   );
   const program = sessions[0]?.program;
 
+  // Reload students (after an exception request) without changing the step.
+  async function reloadStudents() {
+    const data = await loadClassPlans();
+    const all = (data?.students ?? []).filter((s) => s.can_edit && ["junior", "youth"].includes(s.member_type));
+    setStudents([...all.filter((s) => s.member_type === program), ...all.filter((s) => s.member_type !== program)]);
+  }
+
   useEffect(() => {
     loadClassPlans()
       .then((data) => {
-        const list = (data?.students ?? []).filter((s) => s.member_type === program && s.can_edit);
+        // Students in the class's own program first; the other program can still plan it (with an exception).
+        const all = (data?.students ?? []).filter((s) => s.can_edit && ["junior", "youth"].includes(s.member_type));
+        const list = [...all.filter((s) => s.member_type === program), ...all.filter((s) => s.member_type !== program)];
         setStudents(list);
-        if (list.length === 1) {
+        if (list.length === 1 && list[0].member_type === program) {
           setStudentId(list[0].id);
           setStep(2);
         }
@@ -123,6 +132,8 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
         registered: enrolled.some((c) => c.class_offering_id === o.id),
         waitlisted: student.waitlists.some((c) => c.class_offering_id === o.id),
         inPlan: planned.some((c) => c.class_offering_id === o.id),
+        ageBlocked: (student.age_blocked_offering_ids || []).includes(o.id),
+        exception: (student.exceptions || []).find((e) => (e.session_ids || []).includes(o.id)) || null,
         conflictWith: [...new Set(conflictWith)],
       };
     }
@@ -137,7 +148,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
   const selectable = (o) => {
     const s = sessionInfo[o.id];
     if (!s || s.registered || s.waitlisted) return false;
-    if (action === "register" && !openNow(o)) return false;
+    if (action === "register" && (!openNow(o) || s.ageBlocked)) return false;
     if (action === "plan" && (s.inPlan || !plannable(o))) return false;
     return true;
   };
@@ -145,7 +156,8 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
   // Pick defaults when the student changes.
   useEffect(() => {
     if (!student) return;
-    setAction(canRegisterNow && anyOpenNow ? "register" : anyPlannable ? "plan" : null);
+    const allBlocked = sessions.every((o) => sessionInfo[o.id]?.ageBlocked);
+    setAction(canRegisterNow && anyOpenNow && !allBlocked ? "register" : anyPlannable ? "plan" : null);
   }, [studentId]);
 
   useEffect(() => {
@@ -217,7 +229,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
           {!loadError && students === null && <p className="text-sm text-brand-taupe">Loading…</p>}
           {students?.length === 0 && (
             <p className="text-sm text-brand-taupe">
-              There's no {program === "junior" ? "Junior" : "Youth"} student on your account for this class.
+              There's no Junior or Youth student on your account.
             </p>
           )}
 
@@ -234,7 +246,9 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                       <span>
                         <span className="block font-semibold text-brand-navy">{s.is_self ? `${s.first_name} (me)` : s.first_name}</span>
                         <span className="block text-xs text-brand-taupe">
-                          {s.can_register && status?.eligible
+                          {s.member_type !== program
+                            ? `${s.member_type === "junior" ? "Junior" : "Youth"} student · this is a ${program === "junior" ? "Junior" : "Youth"} class, so an exception is needed`
+                            : s.can_register && status?.eligible
                             ? "Registration is open"
                             : status?.blocking_reason || "Can be saved to a plan"}
                         </span>
@@ -284,6 +298,14 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                 />
               </fieldset>
 
+              <ExceptionBox
+                student={student}
+                program={program}
+                sessions={sessions}
+                sessionInfo={sessionInfo}
+                onSent={reloadStudents}
+              />
+
               <fieldset className="space-y-2">
                 <legend className="font-bold text-brand-navy">
                   {sessions.length > 1 ? "Which sessions?" : "Session"}
@@ -294,6 +316,8 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                   const can = selectable(o);
                   const tag = s.registered
                     ? "Registered"
+                    : s.ageBlocked
+                      ? (student.member_type !== program ? "Exception needed" : "Outside age range")
                     : s.waitlisted
                       ? "On waitlist"
                       : action === "register" && !openNow(o)
@@ -316,6 +340,14 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                           {o.isFull ? "Full (waitlist)" : o.seatsRemaining != null ? `${o.seatsRemaining} seats left` : "Open"}
                           {classPrice(o, { funded }).total > 0 && ` · ${priceText(o, { funded })}`}
                         </span>
+                        {s.ageBlocked && !s.registered && (
+                          <span className="mt-0.5 flex items-start gap-1 text-xs font-semibold text-red-700">
+                            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                            {action === "register"
+                              ? "Needs an approved exception before registering. Request one above."
+                              : "Needs an exception. You can save it to the plan and request one above."}
+                          </span>
+                        )}
                         {s.conflictWith?.length > 0 && !s.registered && (
                           <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-red-700">
                             <AlertTriangle size={12} /> Same time as {s.conflictWith.join(", ")}
@@ -372,6 +404,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                   const good = ["enrolled", "already_enrolled", "saved"].includes(r.result);
                   const label = {
                     enrolled: "Registered",
+                    held: "In line · added after registration closes if there's room",
                     already_enrolled: "Already registered",
                     waitlisted: `Waitlisted${r.waitlist_position ? ` (#${r.waitlist_position})` : ""}`,
                     full: "Full — not waitlisted",
@@ -381,7 +414,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                   return (
                     <li key={r.offering.id} className="rounded-xl border border-brand-sand/40 p-3 text-sm">
                       <span className="font-semibold text-brand-navy">{periodLabel(r.offering.offeringPeriod)}</span>
-                      <span className={`ml-2 inline-flex items-center gap-1 font-bold ${good ? "text-green-700" : r.result === "waitlisted" ? "text-brand-navy" : "text-red-700"}`}>
+                      <span className={`ml-2 inline-flex items-center gap-1 font-bold ${good ? "text-green-700" : r.result === "waitlisted" || r.result === "held" ? "text-brand-navy" : "text-red-700"}`}>
                         {good && <CheckCircle2 size={14} />} {label}
                       </span>
                       {r.result === "error" && <p className="text-xs text-brand-taupe">{r.message}</p>}
@@ -431,6 +464,83 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
       </div>
     </div>,
     document.body,
+  );
+}
+
+// Ask for an exception right here (one request covers every session of the class).
+function ExceptionBox({ student, program, sessions, sessionInfo, onSent }) {
+  const [reason, setReason] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const infos = sessions.map((o) => sessionInfo[o.id]).filter(Boolean);
+  const exception = infos.find((i) => i.exception)?.exception || null;
+  const needed = infos.some((i) => i.ageBlocked && !i.registered);
+  if (!needed && exception?.status !== "approved") return null;
+
+  const otherProgram = student.member_type !== program;
+  const why = otherProgram
+    ? `it's a ${program === "junior" ? "Junior" : "Youth"} class`
+    : "it's outside the class's age range";
+
+  if (exception?.status === "approved") {
+    return (
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <p className="font-bold">Exception approved for {student.first_name}</p>
+        <p className="mt-0.5 text-xs">
+          Registering during the registration period puts {student.first_name} in line. Students are added after
+          registration closes, if there's room.
+        </p>
+      </div>
+    );
+  }
+  if (exception?.status === "pending") {
+    return (
+      <div className="rounded-xl border border-brand-gold/50 bg-brand-gold/10 p-3 text-sm text-brand-navy">
+        <p className="font-bold">Exception requested · waiting for the teacher</p>
+        <p className="mt-0.5 text-xs">You can still save this class to {student.first_name}'s plan while you wait.</p>
+      </div>
+    );
+  }
+
+  async function send() {
+    setSending(true);
+    setError("");
+    try {
+      const blocked = sessions.find((o) => sessionInfo[o.id]?.ageBlocked) || sessions[0];
+      await requestClassException(student.id, blocked.id, reason.trim());
+      setReason("");
+      await onSent();
+    } catch (e) {
+      setError(e.message || "The request could not be sent.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-red-200 bg-red-50/60 p-3 text-sm">
+      <p className="font-bold text-brand-navy">
+        {student.first_name} needs an exception for this class ({why})
+      </p>
+      {exception?.status === "denied" && (
+        <p className="mt-0.5 text-xs text-red-800">
+          An earlier request was denied{exception.review_notes ? `: “${exception.review_notes}”` : "."} You can ask again.
+        </p>
+      )}
+      <label className="mt-2 block text-xs font-semibold text-brand-navy">
+        Why is this class a good fit for {student.first_name}?
+        <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
+          className="mt-1 block w-full rounded-lg border border-brand-sand/60 bg-white px-2 py-1.5 text-sm font-normal" />
+      </label>
+      <p className="mt-1 text-xs text-brand-taupe">
+        One request covers every session. The teacher can answer any time; if approved, {student.first_name} is added
+        after registration closes if there's room.
+      </p>
+      {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
+      <button type="button" className="btn-primary mt-2 !px-3 !py-1.5 text-xs" disabled={sending || !reason.trim()} onClick={send}>
+        {sending ? "Sending…" : "Send request"}
+      </button>
+    </div>
   );
 }
 

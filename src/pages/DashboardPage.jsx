@@ -19,37 +19,7 @@ import {
 } from "../data/dashboard";
 import EnrollmentCard from "../components/dashboard/EnrollmentCard";
 import FormsCard from "../components/dashboard/FormsCard";
-
-const quickLinks = [
-  {
-    to: "/classes",
-    label: "Browse Classes",
-    detail: "Search the current catalog",
-    icon: BookOpen,
-    accent: "text-brand-gold",
-  },
-  {
-    to: "/registration",
-    label: "Registration",
-    detail: "Enroll students & waitlists",
-    icon: CalendarDays,
-    accent: "text-brand-sky",
-  },
-  {
-    to: "/contributions",
-    label: "Contributions",
-    detail: "Opportunities & approvals",
-    icon: HandHeart,
-    accent: "text-brand-junior",
-  },
-  {
-    to: "/directory",
-    label: "Directory",
-    detail: "Find Latter UP families",
-    icon: Users,
-    accent: "text-brand-sky",
-  },
-];
+import ImportantLinks from "../components/dashboard/ImportantLinks";
 
 export default function DashboardPage() {
   const { portalContext, isDevPreview } = useAuth();
@@ -149,42 +119,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      <section>
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-junior">
-              Start here
-            </p>
-            <h2 className="brand-title text-2xl text-brand-navy">
-              Important Links
-            </h2>
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {quickLinks.map(({ to, label, detail, icon: Icon, accent }) => (
-            <Link
-              key={to}
-              to={to}
-              className="focus-ring group rounded-2xl border border-brand-sand/45 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-sky hover:shadow-md"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-navy">
-                  <Icon size={20} className={accent} />
-                </div>
-
-                <ArrowRight
-                  size={17}
-                  className="mt-1 text-brand-taupe transition group-hover:translate-x-1 group-hover:text-brand-navy"
-                />
-              </div>
-
-              <p className="mt-4 font-extrabold text-brand-navy">{label}</p>
-              <p className="mt-0.5 text-sm text-brand-taupe">{detail}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
+      <ImportantLinks />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(290px,.75fr)]">
         <div className="space-y-6">
@@ -196,7 +131,6 @@ export default function DashboardPage() {
         <aside className="space-y-6">
           <div>
             <EnrollmentCard householdId={data?.household?.id} />
-            <FormsCard />
 
             {data?.annualReview?.missingDobCount > 0 && (
               <p className="mt-2 px-1 text-sm font-bold text-brand-junior">

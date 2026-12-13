@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   SearchX,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import ClassCard from "../components/classes/ClassCard";
 import ClassCatalogFilters from "../components/classes/ClassCatalogFilters";
@@ -16,7 +17,6 @@ import {
   periodLabel,
   previewClassCatalog,
 } from "../data/classes";
-import { Link } from "react-router-dom";
 
 const initialFilters = {
   search: "",
@@ -103,8 +103,8 @@ export default function ClassesPage() {
     );
 
     const dayOptions = [...new Set(days)]
-      .sort((a, b) => dayOrder(a) - dayOrder(b))
-      .map((value) => [value, dayLabel(value)]);
+  .sort((a, b) => dayOrder(a) - dayOrder(b))
+  .map((value) => [value, dayLabel(value)]);
 
     if (programOfferings.some((item) => item.scheduleMode === "flexible")) {
       dayOptions.push(["flexible", "Flexible / anytime"]);
@@ -122,6 +122,15 @@ export default function ClassesPage() {
     };
   }, [offerings, filters.program]);
 
+  // Which program each age group belongs to (e.g. "Middle School" → youth).
+  const groupProgram = useMemo(() => {
+    const map = {};
+    offerings.forEach((o) => {
+      if (o.catalogGroup && !isAllAgesGroup(o.catalogGroup)) map[o.catalogGroup] = o.program;
+    });
+    return map;
+  }, [offerings]);
+
   const filteredCourses = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
 
@@ -138,10 +147,7 @@ export default function ClassesPage() {
           return false;
         }
 
-        if (
-          filters.catalogGroup !== "all" &&
-          offering.catalogGroup !== filters.catalogGroup
-        ) {
+        if (!groupMatches(offering, filters.catalogGroup, groupProgram)) {
           return false;
         }
 
@@ -193,7 +199,7 @@ export default function ClassesPage() {
 
       return true;
     });
-  }, [catalogCourses, filters]);
+  }, [catalogCourses, filters, groupProgram]);
 
   function updateFilter(key, value) {
     setFilters((current) => {
@@ -228,7 +234,7 @@ export default function ClassesPage() {
         </div>
       )}
 
-      <section className="relative overflow-hidden rounded-2xl bg-brand-navy p-6 text-white shadow-sm sm:p-8">
+      <section className="relative overflow-hidden rounded-2xl bg-brand-navy px-6 py-5 text-white shadow-sm">
         <div className="absolute -right-14 -top-20 h-52 w-52 rounded-full bg-brand-sky/15" />
 
         <div className="relative flex flex-wrap items-end justify-between gap-5">
@@ -237,17 +243,17 @@ export default function ClassesPage() {
               {catalog?.schoolYear || "Current Year"}
             </p>
 
-            <h1 className="brand-title mt-2 text-4xl leading-none sm:text-5xl">
+            <h1 className="brand-title mt-1 text-3xl leading-none sm:text-4xl">
               Class Catalog
             </h1>
 
-            <p className="mt-3 max-w-2xl text-base font-medium text-white/75">
+            <p className="mt-2 max-w-2xl text-sm font-medium text-white/75">
               Browse Junior and Youth classes, compare sessions and schedules,
               and review class details before registration.
             </p>
             <Link
               to="/my-classes?propose=1"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl border border-white/40 px-4 py-2 text-sm font-bold text-white hover:bg-white/10"
+              className="mt-3 inline-flex items-center gap-2 rounded-xl border border-white/40 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/10"
             >
               Want to teach? Propose a class
             </Link>
@@ -337,7 +343,7 @@ export default function ClassesPage() {
           onOpen={setSelectedOffering}
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {filteredCourses.map((offering) => (
             <ClassCard
               key={offering.id}
@@ -354,6 +360,19 @@ export default function ClassesPage() {
       />
     </div>
   );
+}
+
+// "All ages" groups match any age group in their program.
+function isAllAgesGroup(group) {
+  return !group || group === "JR All Ages" || group === "All Youth";
+}
+
+// Choosing an age group also shows that program's all-ages classes:
+// Middle School → Middle School + All Youth; 9 through 11 → 9 through 11 + JR All Ages.
+function groupMatches(offering, selected, groupProgram) {
+  if (selected === "all") return true;
+  if (offering.catalogGroup === selected) return true;
+  return isAllAgesGroup(offering.catalogGroup) && groupProgram[selected] === offering.program;
 }
 
 function uniqueOptions(values, formatLabel) {

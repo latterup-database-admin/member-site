@@ -42,11 +42,23 @@ export const registerPlan = (studentIds = null, schoolYearId = null) =>
     p_school_year_id: schoolYearId,
   });
 
-  export const withdrawEnrollment = (enrollmentId) =>
-  call('withdraw_my_enrollment', { p_enrollment_id: enrollmentId })
+export const withdrawEnrollment = (enrollmentId) =>
+  call("withdraw_my_enrollment", { p_enrollment_id: enrollmentId });
 
 export const leaveWaitlist = (waitlistEntryId) =>
-  call('leave_my_waitlist', { p_waitlist_entry_id: waitlistEntryId })
+  call("leave_my_waitlist", { p_waitlist_entry_id: waitlistEntryId });
 
 export const acceptWaitlistOffer = (waitlistEntryId) =>
-  call('accept_my_waitlist_offer', { p_waitlist_entry_id: waitlistEntryId })
+  call("accept_my_waitlist_offer", { p_waitlist_entry_id: waitlistEntryId });
+
+export const requestClassException = (studentId, classOfferingId, reason) =>
+  call("request_class_eligibility_exception", {
+    p_student_person_id: studentId,
+    p_class_offering_id: classOfferingId,
+    p_reason: reason,
+  });
+
+export const withdrawClassException = (requestId) =>
+  call("withdraw_class_eligibility_exception", {
+    p_exception_request_id: requestId,
+  });

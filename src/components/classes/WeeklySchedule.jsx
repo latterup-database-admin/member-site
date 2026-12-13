@@ -245,7 +245,7 @@ export function TypeBadge({ category }) {
 // Class list used on the dashboard, the print view and anywhere a schedule is summarized.
 // `classes` should be all of the student's classes so a class shows its full span
 // ("All sessions", "Fall (both sessions)"); `show` limits which periods are listed.
-export function ClassListTable({ classes, compact = false, show, renderAction }) {
+export function ClassListTable({ classes, compact = false, show, renderAction, onSelect }) {
   const groups = groupAcrossSessions(classes).filter(
     (g) => !show || g.periods.some((p) => p === "year_long" || show(p)),
   );
@@ -267,7 +267,14 @@ export function ClassListTable({ classes, compact = false, show, renderAction })
           {groups.map((c) => (
             <tr key={c.offerings.map((o) => o.class_offering_id).join("-")} className="border-b border-brand-sand/50 align-top">
               <td className={`${pad} pr-3 text-brand-navy`}>
-                <span className="font-semibold">{c.title}</span> <TypeBadge category={c.category} />
+                {onSelect ? (
+                  <button type="button" onClick={() => onSelect(c.offerings[0])} className="focus-ring rounded text-left font-semibold underline decoration-brand-sand underline-offset-2 hover:decoration-brand-navy">
+                    {c.title}
+                  </button>
+                ) : (
+                  <span className="font-semibold">{c.title}</span>
+                )}{" "}
+                <TypeBadge category={c.category} />
               </td>
               <td className={`${pad} pr-3 text-brand-taupe`}>
                 {(c.instructors || []).map((i) => i.name).join(", ") || "—"}
@@ -328,7 +335,7 @@ function rowLayout(dayStart, dayEnd, blocks, print, printHeight = 480) {
   return { rows, total: y, yAt };
 }
 
-export default function WeeklySchedule({ classes, conflicts = {}, emptyText = "No classes in this term yet.", print = false, printHeight = 480, showNote = true }) {
+export default function WeeklySchedule({ classes, conflicts = {}, emptyText = "No classes in this term yet.", print = false, printHeight = 480, showNote = true, onSelect }) {
   const timed = classes.filter((c) => c.meetings?.length);
   const flexible = classes.filter((c) => !c.meetings?.length);
 
@@ -411,31 +418,34 @@ export default function WeeklySchedule({ classes, conflicts = {}, emptyText = "N
                         waitlisted: "border-dashed border-brand-taupe/70 bg-white opacity-80",
                       }[b.item.kind];
                   const badge = lengthBadge(b.item.offering_period);
+                  const clickable = Boolean(onSelect) && !print;
+                  const Block = clickable ? "button" : "div";
                   return (
-                    <div
+                    <Block
                       key={b.key}
+                      {...(clickable ? { type: "button", onClick: () => onSelect(b.item) } : {})}
                       title={`${b.item.title}${badge ? ` (${badge.label})` : ""} · ${clockLabel(b.start)}–${clockLabel(b.end)} ${zoneLabel()}${showEt ? ` (${clockLabel(b.etStart)} ET)` : ""}`}
-                      className={`absolute overflow-hidden rounded-md border border-l-4 px-1.5 py-1 leading-tight text-brand-navy ${conflict ? "border-l-red-600" : AUDIENCE_EDGE[audienceOf(b.item)]} ${kindStyle} ${print ? "text-xs" : "text-[11px] shadow-sm"}`}
+                      className={`absolute overflow-hidden rounded-md border border-l-4 px-1.5 py-1 text-left leading-tight text-brand-navy ${clickable ? "focus-ring flex cursor-pointer flex-col justify-start transition hover:z-10 hover:shadow-md hover:ring-2 hover:ring-brand-sky/60" : ""} ${conflict ? "border-l-red-600" : AUDIENCE_EDGE[audienceOf(b.item)]} ${kindStyle} ${print ? "text-xs" : "text-[11px] shadow-sm"}`}
                       style={{ top: top + 2, height, left: `calc(${col * width}% + 3px)`, width: `calc(${width}% - 6px)` }}
                     >
-                      <p className="font-extrabold">
+                      <span className="block font-extrabold">
                         {conflict && (
                           <AlertTriangle size={11} className="mr-0.5 inline -translate-y-px text-red-600" aria-label="Time conflict" />
                         )}
                         {b.item.title}
-                      </p>
+                      </span>
                       {roomy && !split && (b.item.category || b.item.kind === "waitlisted" || (!print && badge)) && (
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                        <span className="mt-0.5 flex flex-wrap items-center gap-1">
                           <TypeBadge category={b.item.category} />
                           {!print && badge && <span className="text-[9px] font-bold uppercase text-brand-taupe">{badge.label}</span>}
                           {b.item.kind === "waitlisted" && <span className="text-[9px] font-extrabold uppercase text-brand-taupe">Waitlist</span>}
-                        </div>
+                        </span>
                       )}
-                      <p className="mt-0.5 font-bold">
+                      <span className="mt-0.5 block font-bold">
                         {clockLabel(b.start)} {zoneLabel()}
                         {showEt && !split && <span className="ml-1 font-normal text-brand-taupe">({timeLabel(b.etStart)} ET)</span>}
-                      </p>
-                    </div>
+                      </span>
+                    </Block>
                   );
                 })}
               </div>
@@ -470,7 +480,13 @@ export default function WeeklySchedule({ classes, conflicts = {}, emptyText = "N
           <ul className="mt-1 space-y-0.5 text-sm text-brand-navy">
             {flexible.map((c) => (
               <li key={`${c.kind}-${c.class_offering_id}`} className="flex flex-wrap items-center gap-2">
-                {c.title}
+                {onSelect && !print ? (
+                  <button type="button" onClick={() => onSelect(c)} className="focus-ring rounded font-semibold underline decoration-brand-sand underline-offset-2 hover:decoration-brand-navy">
+                    {c.title}
+                  </button>
+                ) : (
+                  c.title
+                )}
                 <TypeBadge category={c.category} />
                 <LengthBadge period={c.offering_period} />
                 {c.kind !== "enrolled" && <span className="text-xs text-brand-taupe">({c.kind})</span>}

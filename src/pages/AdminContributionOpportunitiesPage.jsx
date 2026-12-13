@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
-  ChevronRight,
   HandHeart,
   Loader2,
   Plus,
@@ -28,6 +27,7 @@ import {
   loadAdminContributionOpportunityAssignees,
 } from "../data/adminContributionSettings";
 import { loadAdminSchoolYearOptions } from "../data/adminMembershipEnrollment";
+import AssignContribution, { RemoveAssignment } from "../components/admin/AssignContribution";
 
 const STATUS_FILTERS = ["all", "open", "filled", "draft", "closed", "archived"];
 const STATUS_OPTIONS = ["draft", "open", "filled", "closed", "archived"];
@@ -275,6 +275,16 @@ function OpportunityWorkspace({ canManage }) {
     } finally {
       setAssigneesLoading(false);
     }
+  }
+
+  // After an admin assigns someone: reload who's assigned and the spot counts.
+  async function reloadAssignees(opportunityId) {
+    try {
+      setAssignees(await loadAdminContributionOpportunityAssignees(opportunityId));
+    } catch (err) {
+      setAssigneesError(err?.message || "Assigned contributors could not be loaded.");
+    }
+    await refresh();
   }
 
   function openNew() {
@@ -549,61 +559,15 @@ function OpportunityWorkspace({ canManage }) {
               {filtered.length} opportunit{filtered.length === 1 ? "y" : "ies"}
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((row) => (
-                <button
-                  key={row.id}
-                  type="button"
-                  onClick={() => openExisting(row)}
-                  className="focus-ring group overflow-hidden rounded-2xl border border-brand-sand/40 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand-sky hover:shadow-md"
-                >
-                  <div
-                    className={`h-1.5 ${programAccentClass(row.applies_to_programs)}`}
-                  />
-
-                  <div className="flex min-h-36 flex-col p-3.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <ProgramBadge
-                        coverage={coverageByOpportunity.get(row.id)}
-                        programs={row.applies_to_programs}
-                        requiresChoice={row.requires_program_choice}
-                      />
-                      <ContributionKindBadge
-                        contributionType={row.contribution_type}
-                      />
-                      <StatusBadge status={row.availability_status} />
-                    </div>
-
-                    <div className="mt-2.5 line-clamp-2 text-base font-extrabold leading-snug text-brand-navy">
-                      {row.title}
-                    </div>
-
-                    <div className="mt-1 text-[11px] font-semibold leading-snug text-brand-taupe">
-                      {coverageDisplayLabel(coverageByOpportunity.get(row.id))}
-                    </div>
-
-                    {row.contribution_type && (
-                      <div className="mt-1 text-[11px] font-bold uppercase tracking-wide text-brand-taupe/80">
-                        {row.contribution_type}
-                      </div>
-                    )}
-
-                    <div className="mt-auto flex items-end justify-between gap-3 pt-3">
-                      <div className="text-xs leading-relaxed text-brand-taupe">
-                        {row.slots == null
-                          ? "No fixed slot limit"
-                          : `${row.spots_remaining} of ${row.slots} spots remaining`}
-                        {row.pending_claim_count > 0
-                          ? ` · ${row.pending_claim_count} pending`
-                          : ""}
-                      </div>
-                      <ChevronRight
-                        size={17}
-                        className="shrink-0 text-brand-sand group-hover:text-brand-sky"
-                      />
-                    </div>
-                  </div>
-                </button>
+            <div className="space-y-5">
+              {groupBySection(filtered).map(({ section, items }) => (
+                <AdminOpportunitySection
+                  key={section.key}
+                  section={section}
+                  items={items}
+                  coverageByOpportunity={coverageByOpportunity}
+                  onOpen={openExisting}
+                />
               ))}
             </div>
           </div>
@@ -839,18 +803,25 @@ function OpportunityWorkspace({ canManage }) {
                           {assignees.map((person) => (
                             <div
                               key={person.assignment_id}
-                              className="flex items-center justify-between gap-3 px-3 py-2"
+                              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2"
                             >
-                              <div className="min-w-0 text-sm font-bold text-brand-navy">
+                              <div className="min-w-0 flex-1 text-sm font-bold text-brand-navy">
                                 {person.person_name || "Household assignment"}
                               </div>
                               <span className="shrink-0 rounded-full bg-brand-sand/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-taupe">
                                 {person.assignment_status}
                               </span>
+                              <RemoveAssignment assignment={person} onRemoved={() => reloadAssignees(selectedId)} />
                             </div>
                           ))}
                         </div>
                       )}
+
+                      <AssignContribution
+                        opportunity={rows.find((r) => r.id === selectedId)}
+                        coverage={coverageByOpportunity.get(selectedId)}
+                        onAssigned={() => reloadAssignees(selectedId)}
+                      />
                     </div>
                   )}
 
@@ -900,46 +871,174 @@ function OpportunityWorkspace({ canManage }) {
       <PrintSummary
         rows={filtered}
         coverageByOpportunity={coverageByOpportunity}
+        yearName={years.find((y) => y.id === yearId)?.name}
+        statusFilter={statusFilter}
+        query={query}
       />
     </>
   );
 }
 
-function PrintSummary({ rows, coverageByOpportunity }) {
+const SECTIONS = [
+  { key: "leadership", title: "Leadership & Board", types: ["Administration"] },
+  { key: "committees", title: "Committees", types: ["Committee"] },
+  { key: "specialists", title: "Specialists", types: ["Specialist"] },
+  { key: "junior_teaching", title: "Junior Teaching", types: ["Junior Teacher"] },
+  { key: "youth_teaching", title: "Youth Teaching", types: ["Youth Teacher"] },
+  { key: "other", title: "Other", types: [] },
+];
+
+function sectionFor(row) {
+  const t = row.contribution_type;
+  if (t === "Teaching") {
+    const p = row.applies_to_programs ?? [];
+    if (p.length === 1 && p[0] === "junior") return "junior_teaching";
+    if (p.length === 1 && p[0] === "youth") return "youth_teaching";
+    return /junior/i.test(row.title) ? "junior_teaching" : "youth_teaching";
+  }
+  return SECTIONS.find((s) => s.types.includes(t))?.key || "other";
+}
+
+function groupBySection(list) {
+  return SECTIONS.map((section) => ({ section, items: list.filter((r) => sectionFor(r) === section.key) }))
+    .filter((g) => g.items.length > 0);
+}
+
+// "Full Year · Weekly" without filler like "Both" or "N/A".
+function cardDetails(row, coverage) {
+  const youth = coverage?.youth ?? [];
+  const junior = coverage?.junior ?? [];
+  const fullYouth = youth.includes("fall") && youth.includes("spring");
+  const fullJunior = JUNIOR_SESSIONS.map(([v]) => v).every((v) => junior.includes(v));
+  let when = "";
+  if (!youth.length && !junior.length) when = "Coverage not set";
+  else if ((!youth.length || fullYouth) && (!junior.length || fullJunior)) when = "Full Year";
+  else when = [...youth, ...junior].map(periodLabel).join(" + ");
+  const filler = (v) => !v || /^(n\/?a|both|none|-)$/i.test(String(v).trim());
+  return [when, coverage?.choiceMode === "choose_period" ? "Choose a session" : "", row.cycle, row.age_group]
+    .filter((v) => !filler(v))
+    .join(" · ");
+}
+
+function AdminOpportunitySection({ section, items, coverageByOpportunity, onOpen }) {
+  const [open, setOpen] = useState(true);
+  const teaching = section.key.endsWith("teaching");
+  return (
+    <section>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mb-2 flex w-full items-center gap-2 text-left">
+        <span className="text-base font-extrabold text-brand-navy">{section.title}</span>
+        <span className="rounded-full bg-brand-sand/20 px-2 py-0.5 text-xs font-bold text-brand-taupe">{items.length}</span>
+        <span className="h-px flex-1 bg-brand-sand/40" />
+        <span className="text-xs font-bold text-brand-taupe">{open ? "Hide" : "Show"}</span>
+      </button>
+      {open && (
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {items.map((row) => {
+            const coverage = coverageByOpportunity.get(row.id);
+            return (
+              <button
+                key={row.id}
+                type="button"
+                onClick={() => onOpen(row)}
+                className="focus-ring group flex flex-col overflow-hidden rounded-xl border border-brand-sand/40 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand-sky hover:shadow-md"
+              >
+                <span className={`block h-1 w-full ${programAccentClass(row.applies_to_programs)}`} />
+                <span className="flex flex-1 flex-col px-3 py-2.5">
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="font-extrabold leading-snug text-brand-navy group-hover:underline">{row.title}</span>
+                    {row.availability_status !== "open" && <StatusBadge status={row.availability_status} />}
+                  </span>
+                  <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-brand-taupe">
+                    {!teaching && (
+                      <ProgramBadge coverage={coverage} programs={row.applies_to_programs} requiresChoice={row.requires_program_choice} />
+                    )}
+                    {cardDetails(row, coverage)}
+                  </span>
+                  <span className="mt-1.5 text-[11px] text-brand-taupe">
+                    {row.slots == null ? "No slot limit" : `${row.spots_remaining} of ${row.slots} spots left`}
+                    {row.pending_claim_count > 0 && (
+                      <span className="ml-1 rounded-full bg-brand-gold/25 px-1.5 py-0.5 font-bold text-brand-navy">
+                        {row.pending_claim_count} pending
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Printable version of the page: same sections, one compact table per section.
+function PrintSummary({ rows, coverageByOpportunity, yearName, statusFilter, query }) {
+  const groups = groupBySection(rows);
+  const printed = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const filters = [statusFilter && statusFilter !== "all" ? `Status: ${capitalize(statusFilter)}` : "", query?.trim() ? `Search: “${query.trim()}”` : ""]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div className="hidden print:block print:text-black">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold">
-          Latter UP Contribution Opportunities
-        </h1>
-        <p className="mt-1 text-sm">Admin quick-reference summary</p>
+      <div className="mb-4 flex items-end justify-between border-b-2 border-black pb-2">
+        <div>
+          <h1 className="text-xl font-bold">Contribution Opportunities{yearName ? ` · ${yearName}` : ""}</h1>
+          <p className="text-xs">
+            {rows.length} opportunit{rows.length === 1 ? "y" : "ies"}{filters ? ` · ${filters}` : ""}
+          </p>
+        </div>
+        <p className="text-xs">Printed {printed}</p>
       </div>
 
-      <table className="w-full border-collapse text-left text-sm">
-        <thead>
-          <tr className="border-b-2 border-black">
-            <th className="py-2 pr-4">Position</th>
-            <th className="py-2 pr-4">Counts for</th>
-            <th className="py-2 text-right">Total spots</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              className="border-b border-black/20 break-inside-avoid"
-            >
-              <td className="py-2 pr-4 font-semibold">{row.title}</td>
-              <td className="py-2 pr-4">
-                {coverageDisplayLabel(coverageByOpportunity.get(row.id))}
-              </td>
-              <td className="py-2 text-right">
-                {row.slots == null ? "No fixed limit" : row.slots}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {groups.map(({ section, items }) => {
+        const teaching = section.key.endsWith("teaching");
+        return (
+          <section key={section.key} className="mb-4 break-inside-avoid-page">
+            <h2 className="mb-1 text-sm font-bold uppercase tracking-wide">
+              {section.title} <span className="font-normal normal-case">({items.length})</span>
+            </h2>
+            <table className="w-full table-fixed border-collapse text-left text-[11px]">
+              <colgroup>
+                <col style={{ width: teaching ? "52%" : "36%" }} />
+                {!teaching && <col style={{ width: "16%" }} />}
+                <col style={{ width: "22%" }} />
+                <col style={{ width: "10%" }} />
+                <col style={{ width: "16%" }} />
+              </colgroup>
+              <thead>
+                <tr className="border-b border-black">
+                  <th className="py-1 pr-3 font-semibold">Opportunity</th>
+                  {!teaching && <th className="py-1 pr-3 font-semibold">Program</th>}
+                  <th className="py-1 pr-3 font-semibold">When</th>
+                  <th className="py-1 pr-3 font-semibold">Status</th>
+                  <th className="py-1 text-right font-semibold">Spots</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row) => {
+                  const coverage = coverageByOpportunity.get(row.id);
+                  return (
+                    <tr key={row.id} className="break-inside-avoid border-b border-black/15">
+                      <td className="py-1 pr-3 font-semibold">{row.title}</td>
+                      {!teaching && (
+                        <td className="py-1 pr-3">{coverageProgramLabel(coverage)}</td>
+                      )}
+                      <td className="py-1 pr-3">{cardDetails(row, coverage)}</td>
+                      <td className="py-1 pr-3">{capitalize(row.availability_status || "")}</td>
+                      <td className="py-1 text-right">
+                        {row.slots == null ? "No limit" : `${row.spots_remaining} of ${row.slots} left`}
+                        {row.pending_claim_count > 0 ? ` · ${row.pending_claim_count} pending` : ""}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
 
       <style>{`
         @media print {

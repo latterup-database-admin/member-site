@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, Printer } from 'lucide-react'
 import DashboardCard from './DashboardCard'
+import ClassInfoDialog from '../classes/ClassInfoDialog'
 import { SchedulePrintOverlay } from '../../pages/SchedulePrintPage'
 import { loadClassPlans } from '../../data/classPlans'
 import { periodLabel } from '../../data/classes'
@@ -22,6 +23,7 @@ export default function StudentSchedules() {
   const [term, setTerm] = useState(null)
   const [error, setError] = useState('')
   const [printing, setPrinting] = useState(false)
+  const [selected, setSelected] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -130,17 +132,18 @@ export default function StudentSchedules() {
                   </div>
                 )}
 
-                <WeeklySchedule classes={classes.filter((c) => inTerm(c, activeTerm))} />
+                <WeeklySchedule classes={classes.filter((c) => inTerm(c, activeTerm))} onSelect={setSelected} />
 
                 {/* Classes in the term being shown */}
                 <div className="mt-5">
-                  <ClassListTable classes={classes} show={(p) => periodsOverlap(p, activeTerm)} />
+                  <ClassListTable classes={classes} show={(p) => periodsOverlap(p, activeTerm)} onSelect={setSelected} />
                 </div>
               </>
             )}
           </>
         )}
       </div>
+      <ClassInfoDialog item={selected} allClasses={classes} onClose={() => setSelected(null)} showIntroVideo={false} />
       {printing && student && (
         <SchedulePrintOverlay studentId={student.id} onClose={() => setPrinting(false)} />
       )}

@@ -4,9 +4,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
-  Clock3,
+  ExternalLink,
   Loader2,
-  RefreshCw,
   RotateCcw,
   Ban,
   X,
@@ -21,17 +20,18 @@ import {
   loadTeachingOpportunitiesForProposal,
 } from "../data/adminClassProposals";
 import ProposalClassType from "../components/admin/ProposalClassType";
+import { loadAdminSchoolYearOptions } from "../data/adminMembershipEnrollment";
+import { formatClassMeetingRow } from "../lib/classTime";
 
-const STATUS_FILTERS = [
-  { value: "needs_review", label: "Needs review" },
-  { value: "all", label: "All" },
-  { value: "submitted", label: "Submitted" },
-  { value: "under_review", label: "Under review" },
-  { value: "revision_requested", label: "Revision requested" },
-  { value: "approved", label: "Approved" },
-  { value: "denied", label: "Denied" },
-  { value: "withdrawn", label: "Withdrawn" },
-  { value: "draft", label: "Draft" },
+const WAITING = ["submitted", "under_review"];
+
+// 5 filters instead of 9. Withdrawn and draft proposals only show under All.
+const FILTERS = [
+  { value: "needs_review", label: "Needs review", match: (p) => WAITING.includes(p.status) },
+  { value: "revision_requested", label: "Sent back", match: (p) => p.status === "revision_requested" },
+  { value: "approved", label: "Approved", match: (p) => p.status === "approved" },
+  { value: "denied", label: "Denied", match: (p) => p.status === "denied" },
+  { value: "all", label: "All", match: () => true },
 ];
 
 const PERIOD_LABELS = {
@@ -44,15 +44,6 @@ const PERIOD_LABELS = {
   spring_session_2: "Spring Session 2",
 };
 
-const DAY_LABELS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
 
 export default function AdminClassProposalsPage() {
   const { hasPermission } = usePermissions();
@@ -60,77 +51,40 @@ export default function AdminClassProposalsPage() {
   if (!hasPermission("admin.classes.view")) {
     return (
       <div className="rounded-2xl border border-brand-sand/40 bg-white p-6 shadow-sm">
-        <h1 className="brand-title text-2xl text-brand-navy">
-          Class Proposals
-        </h1>
-        <p className="mt-2 text-sm text-brand-taupe">
-          You do not have permission to view the Class Proposals admin
-          workspace.
-        </p>
+        <h1 className="brand-title text-2xl text-brand-navy">Class Proposals</h1>
+        <p className="mt-2 text-sm text-brand-taupe">You don't have permission to view class proposals.</p>
         <Link
           to="/admin"
-          className="focus-ring mt-4 inline-flex items-center gap-2 rounded-lg text-sm font-extrabold text-brand-sky hover:text-brand-navy"
+          className="focus-ring mt-4 inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-brand-taupe hover:text-brand-navy"
         >
-          <ArrowLeft size={15} />
-          Back to Admin
+          <ArrowLeft size={14} /> Admin
         </Link>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <header>
-        <Link
-          to="/admin"
-          className="focus-ring inline-flex items-center gap-2 rounded-lg text-xs font-extrabold text-brand-sky hover:text-brand-navy"
-        >
-          <ArrowLeft size={15} />
-          Admin overview
-        </Link>
-
-        <h1 className="brand-title mt-3 text-3xl text-brand-navy">
-          Class Proposals
-        </h1>
-
-        <p className="mt-1 max-w-3xl text-sm leading-relaxed text-brand-taupe">
-          Review class proposals independently of teaching contributions.
-          Approval creates the class and its offerings and publishes them in the
-          course catalog.
-        </p>
-      </header>
-
-      <ClassProposalsSection />
-    </div>
-  );
+  return <ClassProposalsSection />;
 }
 
 function ClassProposalsSection() {
   const { hasPermission } = usePermissions();
   const [proposals, setProposals] = useState([]);
+  const [years, setYears] = useState([]);
+  const [yearId, setYearId] = useState("");
   const [statusFilter, setStatusFilter] = useState("needs_review");
   const [selectedId, setSelectedId] = useState(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionId, setActionId] = useState(null);
 
   async function refresh() {
-    setLoading(true);
     setError("");
-
     try {
-      const rows = await loadAdminClassProposals();
+      const [rows, yearList] = await Promise.all([loadAdminClassProposals(), loadAdminSchoolYearOptions()]);
       setProposals(rows);
-
-      setSelectedId((current) => {
-        if (current && rows.some((row) => row.id === current)) {
-          return current;
-        }
-
-        return current ?? null;
-      });
+      setYears(yearList);
+      setYearId((current) => current || (yearList.find((y) => y.is_current) ?? yearList[0])?.id || "");
     } catch (err) {
       console.error("Failed to load admin class proposals", err);
       setError(err?.message || "Class proposals could not be loaded.");
@@ -143,215 +97,207 @@ function ClassProposalsSection() {
     refresh();
   }, []);
 
-  const needsReviewCount = useMemo(
-    () =>
-      proposals.filter((proposal) =>
-        ["submitted", "under_review"].includes(proposal.status),
-      ).length,
-    [proposals],
+  const inYear = useMemo(
+    () => proposals.filter((p) => !yearId || p.school_year_id === yearId),
+    [proposals, yearId],
   );
+  const counts = useMemo(
+    () => Object.fromEntries(FILTERS.map((f) => [f.value, inYear.filter(f.match).length])),
+    [inYear],
+  );
+  const shown = useMemo(() => {
+    const f = FILTERS.find((x) => x.value === statusFilter) ?? FILTERS[0];
+    // Waiting proposals: oldest first. Everything else: newest first.
+    const dir = statusFilter === "needs_review" ? 1 : -1;
+    const when = (p) => String(p.submitted_at ?? p.created_at ?? "");
+    return inYear.filter(f.match).sort((a, b) => dir * when(a).localeCompare(when(b)));
+  }, [inYear, statusFilter]);
 
-  const filteredProposals = useMemo(() => {
-    if (statusFilter === "all") {
-      return proposals;
-    }
-
-    if (statusFilter === "needs_review") {
-      return proposals.filter((proposal) =>
-        ["submitted", "under_review"].includes(proposal.status),
-      );
-    }
-
-    return proposals.filter((proposal) => proposal.status === statusFilter);
-  }, [proposals, statusFilter]);
-
-  const selectedProposal =
-    proposals.find((proposal) => proposal.id === selectedId) ?? null;
+  const otherYearsWaiting = proposals.filter((p) => p.school_year_id !== yearId && WAITING.includes(p.status));
+  const selectedProposal = proposals.find((p) => p.id === selectedId) ?? null;
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-extrabold text-brand-navy">
-              Class proposals
-            </h2>
-
-            {!loading && (
-              <span className="rounded-full bg-brand-gold/15 px-2.5 py-1 text-xs font-extrabold text-brand-navy">
-                {needsReviewCount} need review
-              </span>
-            )}
-          </div>
-
-          <p className="mt-1 text-sm text-brand-taupe">
-            Review submitted class proposals. Approved classes are published to
-            the catalog automatically.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={loading}
-          className="focus-ring inline-flex items-center gap-2 rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-xs font-extrabold text-brand-navy shadow-sm transition hover:border-brand-sky disabled:cursor-not-allowed disabled:opacity-60"
+    <div className="space-y-5">
+      <header>
+        <Link
+          to="/admin"
+          className="focus-ring inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-brand-taupe hover:text-brand-navy"
         >
-          <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-          Refresh
-        </button>
-      </div>
-
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {STATUS_FILTERS.map((filter) => {
-          const active = statusFilter === filter.value;
-
-          return (
-            <button
-              key={filter.value}
-              type="button"
-              onClick={() => setStatusFilter(filter.value)}
-              className={`focus-ring shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
-                active
-                  ? "bg-brand-navy text-white"
-                  : "border border-brand-sand/40 bg-white text-brand-taupe hover:border-brand-sky hover:text-brand-navy"
-              }`}
+          <ArrowLeft size={14} /> Admin
+        </Link>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="brand-title flex flex-wrap items-center gap-3 text-3xl text-brand-navy">
+              Class Proposals
+              {!loading && counts.needs_review > 0 && (
+                <span className="rounded-full bg-brand-gold/20 px-2.5 py-1 font-sans text-xs font-extrabold text-brand-navy">
+                  {counts.needs_review} need review
+                </span>
+              )}
+            </h1>
+            <p className="mt-1 text-sm text-brand-taupe">Approving a proposal publishes the class in the catalog.</p>
+          </div>
+          <label className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
+            School year
+            <select
+              value={yearId}
+              onChange={(e) => setYearId(e.target.value)}
+              className="focus-ring rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-sm normal-case tracking-normal text-brand-navy shadow-sm"
             >
-              {filter.label}
-            </button>
-          );
-        })}
+              {years.map((y) => (
+                <option key={y.id} value={y.id}>
+                  {y.name}
+                  {y.is_current ? " (current)" : ""}
+                  {y.is_enrollment_year && !y.is_current ? " (enrollment)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </header>
+
+      {otherYearsWaiting.length > 0 && (
+        <p className="rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-2.5 text-sm text-brand-navy">
+          {otherYearsWaiting.length} {otherYearsWaiting.length === 1 ? "proposal is" : "proposals are"} also waiting in{" "}
+          {[...new Set(otherYearsWaiting.map((p) => p.school_year_name))].join(", ")}.
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-1 rounded-xl bg-brand-sand/15 p-1 sm:inline-flex">
+        {FILTERS.map((f) => (
+          <button
+            key={f.value}
+            type="button"
+            onClick={() => setStatusFilter(f.value)}
+            className={`focus-ring rounded-lg px-3 py-1.5 text-sm font-semibold ${
+              statusFilter === f.value ? "bg-white text-brand-navy shadow-sm" : "text-brand-taupe hover:text-brand-navy"
+            }`}
+          >
+            {f.label}
+            {!loading && <span className="ml-1.5 text-xs opacity-70">{counts[f.value]}</span>}
+          </button>
+        ))}
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-brand-junior/35 bg-brand-junior/5 p-4 text-sm text-brand-navy">
-          <div className="font-extrabold">
-            Class proposals could not be loaded.
-          </div>
-          <div className="mt-1 text-xs text-brand-taupe">{error}</div>
-        </div>
+        <div className="rounded-xl border border-brand-junior/35 bg-brand-junior/5 p-4 text-sm text-brand-navy">{error}</div>
       )}
 
       {loading ? (
-        <div className="flex min-h-48 items-center justify-center rounded-2xl border border-brand-sand/35 bg-white shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-bold text-brand-taupe">
-            <Loader2 size={18} className="animate-spin" />
-            Loading class proposals…
-          </div>
+        <p className="flex items-center gap-2 text-sm font-semibold text-brand-taupe">
+          <Loader2 size={16} className="animate-spin" /> Loading…
+        </p>
+      ) : shown.length === 0 ? (
+        <div className="rounded-2xl border border-brand-sand/40 bg-white p-8 text-center shadow-sm">
+          <CheckCircle2 size={26} className="mx-auto text-brand-gold" />
+          <p className="mt-2 font-extrabold text-brand-navy">{statusFilter === "needs_review" ? "All caught up" : "Nothing here"}</p>
+          <p className="mt-1 text-sm text-brand-taupe">
+            {statusFilter === "needs_review" ? "No proposals are waiting for review this year." : "No proposals match this filter."}
+          </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
-          <div className="border-b border-brand-sand/25 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
-            {filteredProposals.length} proposal
-            {filteredProposals.length === 1 ? "" : "s"}
-          </div>
-
-          {filteredProposals.length > 0 ? (
-            <div className="divide-y divide-brand-sand/20">
-              {filteredProposals.map((proposal) => (
-                <ProposalListItem
-                  key={proposal.id}
-                  proposal={proposal}
-                  onSelect={() => {
-                    setSelectedId(proposal.id);
-                    setDrawerOpen(true);
-                  }}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="p-8 text-center">
-              <CheckCircle2 size={28} className="mx-auto text-brand-sky" />
-              <div className="mt-3 text-sm font-extrabold text-brand-navy">
-                Nothing in this view
-              </div>
-              <p className="mt-1 text-xs text-brand-taupe">
-                No class proposals match the selected status.
-              </p>
-            </div>
-          )}
-        </div>
+        <ul className="divide-y divide-brand-sand/25 overflow-hidden rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
+          {shown.map((proposal) => (
+            <li key={proposal.id}>
+              <ProposalListItem proposal={proposal} onSelect={() => setSelectedId(proposal.id)} />
+            </li>
+          ))}
+        </ul>
       )}
 
-      {drawerOpen && selectedProposal && (
+      {selectedProposal && (
         <ProposalDetailDrawer
           proposal={selectedProposal}
           onClose={() => {
-            setDrawerOpen(false);
+            setSelectedId(null);
             setActionError("");
           }}
           canApprove={hasPermission("admin.classes.approve")}
           acting={actionId === selectedProposal.id}
           actionError={actionError}
-          onDecision={async (
-            action,
-            reviewNotes,
-            contributionOpportunityId,
-          ) => {
+          onDecision={async (action, reviewNotes, contributionOpportunityId) => {
             setActionError("");
             setActionId(selectedProposal.id);
-
             try {
               if (action === "approved") {
-                await approveAdminClassProposal(
-                  selectedProposal.id,
-                  reviewNotes,
-                  contributionOpportunityId,
-                );
+                await approveAdminClassProposal(selectedProposal.id, reviewNotes, contributionOpportunityId);
               } else {
-                await reviewAdminClassProposal(
-                  selectedProposal.id,
-                  action,
-                  reviewNotes,
-                );
+                await reviewAdminClassProposal(selectedProposal.id, action, reviewNotes);
               }
               await refresh();
             } catch (err) {
               console.error("Failed to review class proposal", err);
-              setActionError(
-                err?.message || "This proposal could not be reviewed.",
-              );
+              setActionError(err?.message || "This proposal could not be reviewed.");
             } finally {
               setActionId(null);
             }
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
+// One line per proposal: title, program/type tags, teachers, date, status.
 function ProposalListItem({ proposal, onSelect }) {
+  const teachers = (Array.isArray(proposal.teachers) ? proposal.teachers : [])
+    .map((t) => t.display_name || [t.preferred_name || t.first_name, t.last_name].filter(Boolean).join(" "))
+    .filter(Boolean)
+    .join(", ");
+  const junior = proposal.program === "junior";
+  const when = proposal.submitted_at || proposal.created_at;
+
   return (
     <button
       type="button"
       onClick={onSelect}
-      className="focus-ring flex w-full items-start gap-3 px-4 py-4 text-left transition hover:bg-brand-sand/5"
+      className="focus-ring group flex w-full items-center gap-4 px-4 py-3 text-left transition hover:bg-brand-sand/5"
     >
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={proposal.status} />
-          <span className="text-[11px] font-bold uppercase tracking-wide text-brand-taupe">
-            {formatProgram(proposal.program)}
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="font-extrabold text-brand-navy">{proposal.proposed_title || "Untitled proposal"}</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+              junior ? "bg-brand-junior/15 text-[#9f3d39]" : "bg-brand-sky/20 text-brand-navy"
+            }`}
+          >
+            {junior ? "Junior" : "Youth"}
           </span>
-        </div>
-
-        <div className="mt-2 truncate text-sm font-extrabold text-brand-navy">
-          {proposal.proposed_title}
-        </div>
-
-        <div className="mt-1 text-xs text-brand-taupe">
-          {proposal.submitted_by_name || "Unknown submitter"}
-          {proposal.school_year_name ? ` · ${proposal.school_year_name}` : ""}
-        </div>
-
-        <div className="mt-1 text-[11px] text-brand-taupe/80">
-          {formatSubmittedDate(proposal)}
-        </div>
+          {!junior && proposal.proposed_category && (
+            <span className="rounded-full bg-brand-navy/10 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-navy">
+              {proposal.proposed_category}
+            </span>
+          )}
+        </p>
+        <p className="mt-0.5 text-xs text-brand-taupe">
+          {[teachers || proposal.submitted_by_name || "Unknown teacher", when && `Submitted ${shortDate(when)}`].filter(Boolean).join(" · ")}
+        </p>
       </div>
-
-      <ChevronRight size={17} className="mt-1 shrink-0 text-brand-sand" />
+      <ListStatus status={proposal.status} />
+      <ChevronRight size={18} className="shrink-0 text-brand-sand group-hover:text-brand-sky" />
     </button>
   );
+}
+
+function ListStatus({ status }) {
+  const waiting = WAITING.includes(status);
+  const label = waiting ? "Needs review" : status === "revision_requested" ? "Sent back" : titleCase(status || "unknown");
+  const style = waiting
+    ? "bg-brand-gold/20 text-brand-navy"
+    : status === "revision_requested"
+      ? "bg-brand-sky/20 text-brand-navy"
+      : status === "approved"
+        ? "bg-emerald-50 text-emerald-800"
+        : status === "denied"
+          ? "bg-brand-junior/10 text-[#9f3d39]"
+          : "bg-stone-100 text-brand-taupe";
+  return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${style}`}>{label}</span>;
+}
+
+function shortDate(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 function ProposalDetailDrawer({
@@ -365,9 +311,18 @@ function ProposalDetailDrawer({
   const [reviewNotes, setReviewNotes] = useState(proposal.review_notes || "");
   const [countsToward, setCountsToward] = useState("");
   const [teachingOptions, setTeachingOptions] = useState([]);
+  const [pendingAction, setPendingAction] = useState(null);
+  const [reviewHistory, setReviewHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const waiting = WAITING.includes(proposal.status);
+  const junior = proposal.program === "junior";
+  const teachers = Array.isArray(proposal.teachers) ? proposal.teachers : [];
+  const periods = Array.isArray(proposal.responses?.offering_periods) ? proposal.responses.offering_periods : [];
+  const meetings = Array.isArray(proposal.responses?.meetings) ? proposal.responses.meetings : [];
 
   useEffect(() => {
-    if (!["submitted", "under_review"].includes(proposal.status)) return;
+    if (!waiting) return undefined;
     let cancelled = false;
     loadTeachingOpportunitiesForProposal(proposal.id)
       .then((list) => !cancelled && setTeachingOptions(list))
@@ -375,18 +330,7 @@ function ProposalDetailDrawer({
     return () => {
       cancelled = true;
     };
-  }, [proposal.id, proposal.status]);
-  const [pendingAction, setPendingAction] = useState(null);
-  const [reviewHistory, setReviewHistory] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
-  const [historyError, setHistoryError] = useState("");
-  const teachers = Array.isArray(proposal.teachers) ? proposal.teachers : [];
-  const periods = Array.isArray(proposal.responses?.offering_periods)
-    ? proposal.responses.offering_periods
-    : [];
-  const meetings = Array.isArray(proposal.responses?.meetings)
-    ? proposal.responses.meetings
-    : [];
+  }, [proposal.id, waiting]);
 
   useEffect(() => {
     setReviewNotes(proposal.review_notes || "");
@@ -397,22 +341,13 @@ function ProposalDetailDrawer({
     let active = true;
     setHistoryLoading(true);
     setHistoryError("");
-
     loadClassProposalReviewHistory(proposal.id)
-      .then((rows) => {
-        if (active) setReviewHistory(rows);
-      })
+      .then((rows) => active && setReviewHistory(rows))
       .catch((err) => {
         console.error("Failed to load proposal review history", err);
-        if (active)
-          setHistoryError(
-            err?.message || "Review history could not be loaded.",
-          );
+        if (active) setHistoryError(err?.message || "Review history could not be loaded.");
       })
-      .finally(() => {
-        if (active) setHistoryLoading(false);
-      });
-
+      .finally(() => active && setHistoryLoading(false));
     return () => {
       active = false;
     };
@@ -421,470 +356,335 @@ function ProposalDetailDrawer({
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
-    function handleKeyDown(event) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-
+    const onKey = (event) => event.key === "Escape" && !acting && onClose();
+    window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [onClose, acting]);
+
+  const teacherNames = teachers
+    .map((t) => t.display_name || [t.preferred_name || t.first_name, t.last_name].filter(Boolean).join(" "))
+    .filter(Boolean);
+  const classSize = proposal.unlimited_enrollment
+    ? "No limit"
+    : proposal.max_enrollment
+      ? `${proposal.max_enrollment} students`
+      : "Year default";
+  const fieldClass =
+    "focus-ring mt-1.5 w-full rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-sm font-normal text-brand-navy shadow-sm placeholder:text-brand-taupe/55 disabled:cursor-not-allowed disabled:opacity-60";
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <button
         type="button"
-        onClick={onClose}
-        className="absolute inset-0 bg-brand-navy/45"
+        onClick={() => !acting && onClose()}
+        className="absolute inset-0 bg-brand-navy/40"
         aria-label="Close proposal details"
       />
 
-      <aside className="relative h-full w-full max-w-2xl overflow-y-auto bg-white shadow-2xl">
-        <div
-          className={`h-2 ${proposal.program === "junior" ? "bg-brand-junior" : "bg-brand-sky"}`}
-        />
+      <aside className="relative flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+        <div className={`h-1.5 shrink-0 ${junior ? "bg-brand-junior" : "bg-brand-sky"}`} />
 
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-brand-sand/35 bg-white/95 px-5 py-4 backdrop-blur">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 border-b border-brand-sand/30 px-6 py-4">
           <div className="min-w-0">
-            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-taupe">
-              Class proposal
-            </p>
-            <p className="brand-title mt-1 truncate text-xl text-brand-navy">
-              {proposal.proposed_title}
+            <h2 className="brand-title text-2xl leading-tight text-brand-navy">{proposal.proposed_title}</h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                  junior ? "bg-brand-junior/15 text-[#9f3d39]" : "bg-brand-sky/20 text-brand-navy"
+                }`}
+              >
+                {formatProgram(proposal.program)}
+              </span>
+              <ListStatus status={proposal.status} />
+              {proposal.school_year_name && <span className="text-xs font-semibold text-brand-taupe">{proposal.school_year_name}</span>}
+            </div>
+            <p className="mt-1.5 text-sm text-brand-taupe">
+              {[
+                proposal.submitted_by_name || "Unknown submitter",
+                proposal.submitted_at && `submitted ${formatDateTime(proposal.submitted_at)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           </div>
-
           <button
             type="button"
             onClick={onClose}
-            className="focus-ring shrink-0 rounded-lg p-2 text-brand-navy transition hover:bg-brand-sand/15"
+            disabled={acting}
+            className="focus-ring -mr-2 shrink-0 rounded-lg p-1.5 text-brand-navy transition hover:bg-brand-sand/15"
             aria-label="Close"
           >
-            <X />
+            <X size={20} />
           </button>
         </div>
 
-        <div>
-          <div className="border-b border-brand-sand/25 p-5 sm:p-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={proposal.status} />
-              <span className="text-xs font-bold text-brand-taupe">
-                {formatProgram(proposal.program)}
-              </span>
-              {proposal.school_year_name && (
-                <span className="text-xs font-bold text-brand-taupe">
-                  · {proposal.school_year_name}
-                </span>
-              )}
-            </div>
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {/* Status note for decided / returned proposals */}
+          {proposal.status === "revision_requested" && (
+            <Notice tone="gold" icon={RotateCcw} title="Waiting for the teacher to revise">
+              The teacher can edit and resubmit this proposal; it comes back to Needs review when they do.
+              {proposal.review_notes && <Quote>{proposal.review_notes}</Quote>}
+            </Notice>
+          )}
+          {proposal.status === "denied" && (
+            <Notice tone="red" icon={Ban} title="Proposal denied">
+              {proposal.review_notes && <Quote>{proposal.review_notes}</Quote>}
+            </Notice>
+          )}
+          {proposal.status === "approved" && (
+            <Notice tone="green" icon={CheckCircle2} title="Approved and published">
+              The class is in the catalog and on the teacher's Teaching page. Registration opens on its own schedule.
+            </Notice>
+          )}
 
-            <h3 className="brand-title mt-3 text-2xl text-brand-navy">
-              {proposal.proposed_title}
-            </h3>
-
-            <p className="mt-1 text-xs text-brand-taupe">
-              Submitted by{" "}
-              <span className="font-bold text-brand-navy">
-                {proposal.submitted_by_name || "Unknown submitter"}
-              </span>
-              {proposal.submitted_at
-                ? ` on ${formatDateTime(proposal.submitted_at)}`
-                : ""}
-            </p>
-          </div>
-
-          <div className="space-y-6 p-5 sm:p-6">
-            <DetailGroup title="Teachers">
-              {teachers.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {teachers.map((teacher) => (
-                    <span
-                      key={`${teacher.person_id}-${teacher.sequence}`}
-                      className="rounded-full bg-brand-sky/15 px-3 py-1.5 text-xs font-bold text-brand-navy"
-                    >
-                      {teacher.display_name ||
-                        [
-                          teacher.preferred_name || teacher.first_name,
-                          teacher.last_name,
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
+          {/* Class details */}
+          <Block title="Class details">
+            <dl className="grid gap-x-6 gap-y-3 rounded-2xl border border-brand-sand/40 bg-stone-50 p-4 text-sm sm:grid-cols-2">
+              <Fact label={teacherNames.length > 1 ? "Teachers" : "Teacher"}>
+                {teacherNames.length ? teacherNames.join(", ") : <Muted>No teachers attached</Muted>}
+              </Fact>
+              <Fact label={periods.length > 1 ? "Sessions" : "Term or session"}>
+                {periods.length ? periods.map(formatPeriod).join(", ") : <Muted>Not specified</Muted>}
+              </Fact>
+              <Fact label="Meets">
+                {meetings.length ? (
+                  meetings.map((m, i) => (
+                    <span key={`${m.sequence ?? i}-${m.day_of_week}-${m.start_time}`} className="block">
+                      {formatClassMeetingRow({ timezone: "America/New_York", ...m })}
                     </span>
-                  ))}
-                </div>
-              ) : (
-                <EmptyValue>No teachers are attached.</EmptyValue>
-              )}
-            </DetailGroup>
+                  ))
+                ) : (
+                  <Muted>No meeting times</Muted>
+                )}
+              </Fact>
+              <Fact label="Class size">{classSize}</Fact>
+              <div>
+                <ProposalClassType proposal={proposal} canEdit={canApprove} bare />
+              </div>
+              <Fact label="Materials fee">
+                {Number(proposal.proposed_fee) > 0 ? `${formatFee(proposal.proposed_fee)} per student` : "None"}
+              </Fact>
+              <Fact label="From a contribution claim">{proposal.contribution_application_id ? "Yes" : "No"}</Fact>
+            </dl>
+          </Block>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <SummaryBox
-                label="Offering periods"
-                value={
-                  periods.length > 0
-                    ? periods.map(formatPeriod).join(" · ")
-                    : "Not specified"
-                }
-              />
-              <SummaryBox
-                label="Maximum enrollment"
-                value={proposal.max_enrollment ?? "Not specified"}
-              />
-              <ProposalClassType proposal={proposal} canEdit={canApprove} />
-              <SummaryBox
-                label="Materials fee"
-                value={
-                  Number(proposal.proposed_fee) > 0
-                    ? `${formatFee(proposal.proposed_fee)} per student`
-                    : "None"
-                }
-              />
-              <SummaryBox
-                label="Contribution-linked"
-                value={proposal.contribution_application_id ? "Yes" : "No"}
-              />
-            </div>
-
-            <DetailGroup title="Schedule">
-              {meetings.length > 0 ? (
-                <div className="space-y-2">
-                  {meetings.map((meeting, index) => (
-                    <div
-                      key={`${meeting.sequence ?? index}-${meeting.day_of_week}-${meeting.start_time}`}
-                      className="flex items-start gap-3 rounded-xl border border-brand-sand/30 bg-brand-sand/5 p-3"
-                    >
-                      <Clock3
-                        size={16}
-                        className="mt-0.5 shrink-0 text-brand-sky"
-                      />
-                      <div>
-                        <div className="text-sm font-extrabold text-brand-navy">
-                          {formatMeeting(meeting)}
-                        </div>
-                        <div className="mt-0.5 text-xs text-brand-taupe">
-                          {meeting.timezone || "America/New_York"}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyValue>No structured meetings were supplied.</EmptyValue>
-              )}
-            </DetailGroup>
-
-            <DetailGroup title="Description">
-              <BodyText value={proposal.description} />
-            </DetailGroup>
-
-            <DetailGroup title="Prerequisites">
-              <BodyText value={proposal.prerequisites} />
-            </DetailGroup>
-
-            {(proposal.syllabus_url || proposal.intro_video_url) && (
-              <DetailGroup title="Links">
-                <div className="flex flex-wrap gap-3 text-sm font-bold text-brand-sky">
-                  {proposal.syllabus_url && (
-                    <a
-                      href={proposal.syllabus_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="focus-ring rounded-lg underline decoration-brand-sky/40 underline-offset-4"
-                    >
-                      Syllabus
-                    </a>
-                  )}
-                  {proposal.intro_video_url && (
-                    <a
-                      href={proposal.intro_video_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="focus-ring rounded-lg underline decoration-brand-sky/40 underline-offset-4"
-                    >
-                      Intro video
-                    </a>
-                  )}
-                </div>
-              </DetailGroup>
+          <Block title="Description">
+            {proposal.description ? (
+              <p className="whitespace-pre-wrap text-sm leading-6 text-brand-navy/80">{proposal.description}</p>
+            ) : (
+              <Muted>Not provided</Muted>
             )}
+          </Block>
 
-            <DetailGroup title="Review history">
-              {historyLoading ? (
-                <div className="flex items-center gap-2 text-sm text-brand-taupe">
-                  <Loader2 size={15} className="animate-spin" />
-                  Loading review history…
-                </div>
-              ) : historyError ? (
-                <div className="rounded-xl border border-brand-junior/30 bg-brand-junior/5 p-3 text-xs text-brand-navy">
-                  {historyError}
-                </div>
-              ) : reviewHistory.length === 0 ? (
-                <EmptyValue>No review activity yet.</EmptyValue>
-              ) : (
-                <div className="space-y-2">
-                  {reviewHistory.map((event) => (
-                    <div
-                      key={event.id}
-                      className="rounded-xl border border-brand-sand/30 bg-brand-sand/5 p-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-sm font-extrabold text-brand-navy">
-                          {reviewActionLabel(event.action)}
-                        </div>
-                        <div className="text-[11px] text-brand-taupe">
-                          {formatDateTime(event.created_at)}
-                        </div>
-                      </div>
-                      <div className="mt-1 text-xs text-brand-taupe">
-                        {event.actor_name || "System"}
-                        {event.from_status && event.to_status
-                          ? ` · ${titleCase(event.from_status)} → ${titleCase(event.to_status)}`
-                          : ""}
-                      </div>
-                      {event.notes && (
-                        <div className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-brand-navy">
-                          {event.notes}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </DetailGroup>
+          <Block title="Prerequisites">
+            {proposal.prerequisites ? (
+              <p className="whitespace-pre-wrap text-sm leading-6 text-brand-navy/80">{proposal.prerequisites}</p>
+            ) : (
+              <Muted>None</Muted>
+            )}
+          </Block>
 
-            {["submitted", "under_review"].includes(proposal.status) && (
-              <DetailGroup title="Review decision">
-                <div className="space-y-3 rounded-xl border border-brand-gold/30 bg-brand-gold/5 p-4">
-                  <div>
-                    <label
-                      htmlFor={`review-notes-${proposal.id}`}
-                      className="text-xs font-extrabold text-brand-navy"
-                    >
-                      <div>
-                        <label
-                          htmlFor={`counts-toward-${proposal.id}`}
-                          className="text-xs font-extrabold text-brand-navy"
-                        >
-                          Counts toward
-                          <span className="ml-1 font-normal text-brand-taupe">
-                            Required to approve. The teachers' families receive
-                            this contribution, covering the class's sessions.
-                          </span>
-                        </label>
-                        <select
-                          id={`counts-toward-${proposal.id}`}
-                          value={countsToward}
-                          onChange={(event) =>
-                            setCountsToward(event.target.value)
-                          }
-                          disabled={acting}
-                          className="focus-ring mt-2 w-full rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-sm text-brand-navy shadow-sm"
-                        >
-                          <option value="">
-                            Choose a teaching contribution…
-                          </option>
-                          {teachingOptions.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.contribution_type} ·{" "}
-                              {o.code ? `${o.code} ` : ""}
-                              {o.title}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      Review note
-                      <span className="ml-1 font-normal text-brand-taupe">
-                        Required for revision requests and denials
+          {(proposal.syllabus_url || proposal.intro_video_url) && (
+            <Block title="Links">
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold">
+                {proposal.syllabus_url && (
+                  <a href={proposal.syllabus_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-navy underline-offset-2 hover:underline">
+                    Syllabus <ExternalLink size={12} className="text-brand-taupe" />
+                  </a>
+                )}
+                {proposal.intro_video_url && (
+                  <a href={proposal.intro_video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-navy underline-offset-2 hover:underline">
+                    Intro video <ExternalLink size={12} className="text-brand-taupe" />
+                  </a>
+                )}
+              </div>
+            </Block>
+          )}
+
+          <Block title="Review history">
+            {historyLoading ? (
+              <p className="flex items-center gap-2 text-sm text-brand-taupe">
+                <Loader2 size={14} className="animate-spin" /> Loading…
+              </p>
+            ) : historyError ? (
+              <p className="text-sm text-red-700">{historyError}</p>
+            ) : reviewHistory.length === 0 ? (
+              <Muted>No review activity yet</Muted>
+            ) : (
+              <ol className="space-y-2 border-l-2 border-brand-sand/40 pl-3">
+                {reviewHistory.map((event) => (
+                  <li key={event.id} className="text-sm">
+                    <p className="text-brand-navy">
+                      <span className="font-bold">{reviewActionLabel(event.action)}</span>
+                      <span className="text-brand-taupe">
+                        {" · "}
+                        {event.actor_name || "System"} · {formatDateTime(event.created_at)}
                       </span>
-                    </label>
+                    </p>
+                    {event.notes && <p className="mt-0.5 whitespace-pre-wrap text-brand-navy/80">{event.notes}</p>}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Block>
+        </div>
 
+        {/* Review decision, pinned at the bottom while the proposal is waiting */}
+        {waiting && (
+          <div className="max-h-[55vh] shrink-0 space-y-3 overflow-y-auto border-t border-brand-sand/30 bg-stone-50 px-6 py-4">
+            {canApprove ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-extrabold text-brand-navy">
+                    Counts toward <span className="font-normal text-brand-taupe">(required to approve)</span>
+                    <select
+                      value={countsToward}
+                      onChange={(event) => setCountsToward(event.target.value)}
+                      disabled={acting}
+                      className={fieldClass}
+                    >
+                      <option value="">Choose a teaching contribution…</option>
+                      {teachingOptions.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.contribution_type} · {o.code ? `${o.code} ` : ""}
+                          {o.title}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-1 block font-normal text-brand-taupe">The teachers' families get this contribution for the class's sessions.</span>
+                  </label>
+                  <label className="block text-xs font-extrabold text-brand-navy">
+                    Review note <span className="font-normal text-brand-taupe">(required to send back or deny)</span>
                     <textarea
-                      id={`review-notes-${proposal.id}`}
                       value={reviewNotes}
                       onChange={(event) => setReviewNotes(event.target.value)}
                       rows={3}
                       disabled={acting}
-                      placeholder="Add context for the teacher and proposal history…"
-                      className="focus-ring mt-2 w-full rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-sm text-brand-navy shadow-sm placeholder:text-brand-taupe/55 disabled:cursor-not-allowed disabled:opacity-60"
+                      placeholder="Context for the teacher and the history…"
+                      className={fieldClass}
                     />
+                  </label>
+                </div>
+
+                {actionError && <p role="alert" className="text-sm font-semibold text-red-700">{actionError}</p>}
+
+                {pendingAction ? (
+                  <div className="rounded-xl border border-brand-navy/20 bg-white p-3">
+                    <p className="text-sm font-extrabold text-brand-navy">{confirmationTitle(pendingAction)}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-brand-taupe">{confirmationDescription(pendingAction)}</p>
+                    <div className="mt-3 flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPendingAction(null)}
+                        disabled={acting}
+                        className="focus-ring rounded-xl border border-brand-sand/50 bg-white px-3 py-2 text-xs font-extrabold text-brand-navy disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDecision(pendingAction, reviewNotes, countsToward || null)}
+                        disabled={acting}
+                        className={`focus-ring inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold disabled:opacity-50 ${
+                          pendingAction === "denied"
+                            ? "bg-[#9f3d39] text-white"
+                            : pendingAction === "revision_requested"
+                              ? "bg-brand-gold text-brand-navy"
+                              : "bg-brand-navy text-white"
+                        }`}
+                      >
+                        {acting && <Loader2 size={14} className="animate-spin" />}
+                        Confirm {decisionButtonLabel(pendingAction)}
+                      </button>
+                    </div>
                   </div>
-
-                  {actionError && (
-                    <div className="rounded-lg border border-brand-junior/35 bg-brand-junior/10 px-3 py-2 text-xs font-bold text-brand-navy">
-                      {actionError}
-                    </div>
-                  )}
-
-                  {pendingAction ? (
-                    <div className="rounded-xl border border-brand-navy/20 bg-white p-4">
-                      <div className="text-sm font-extrabold text-brand-navy">
-                        {confirmationTitle(pendingAction)}
-                      </div>
-                      <p className="mt-1 text-xs leading-relaxed text-brand-taupe">
-                        {confirmationDescription(pendingAction)}
-                      </p>
-                      <div className="mt-3 flex flex-wrap justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPendingAction(null)}
-                          disabled={acting}
-                          className="focus-ring rounded-xl border border-brand-sand/50 bg-white px-3 py-2 text-xs font-extrabold text-brand-navy disabled:opacity-50"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onDecision(
-                              pendingAction,
-                              reviewNotes,
-                              countsToward || null,
-                            )
-                          }
-                          disabled={acting}
-                          className={`focus-ring inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50 ${
-                            pendingAction === "denied"
-                              ? "bg-[#9f3d39]"
-                              : pendingAction === "revision_requested"
-                                ? "bg-brand-gold text-brand-navy"
-                                : "bg-brand-navy"
-                          }`}
-                        >
-                          {acting && (
-                            <Loader2 size={14} className="animate-spin" />
-                          )}
-                          Confirm {decisionButtonLabel(pendingAction)}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPendingAction("approved")}
-                        disabled={!canApprove || acting || !countsToward}
-                        className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <CheckCircle2 size={16} />
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPendingAction("revision_requested")}
-                        disabled={!canApprove || acting || !reviewNotes.trim()}
-                        className="focus-ring inline-flex items-center gap-2 rounded-xl border border-brand-gold/60 bg-white px-4 py-2.5 text-sm font-extrabold text-brand-navy disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <RotateCcw size={16} />
-                        Return for revision
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPendingAction("denied")}
-                        disabled={!canApprove || acting || !reviewNotes.trim()}
-                        className="focus-ring inline-flex items-center gap-2 rounded-xl border border-brand-junior/45 bg-white px-4 py-2.5 text-sm font-extrabold text-[#9f3d39] disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Ban size={16} />
-                        Deny
-                      </button>
-                    </div>
-                  )}
-
-                  <p className="text-xs leading-relaxed text-brand-taupe">
-                    Approval creates and publishes the class, including its
-                    offerings, teachers, and meeting schedules. Publication does
-                    not open registration. Returning for revision lets the
-                    teacher edit and resubmit the same proposal; denial closes
-                    it.
-                  </p>
-
-                  {!canApprove && (
-                    <p className="text-xs font-bold text-brand-taupe">
-                      Your current role can view proposals but cannot review
-                      them.
-                    </p>
-                  )}
-                </div>
-              </DetailGroup>
-            )}
-
-            {proposal.status === "revision_requested" && (
-              <div className="rounded-xl border border-brand-gold/45 bg-brand-gold/10 p-4">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-brand-navy">
-                  <RotateCcw size={17} />
-                  Waiting for teacher revision
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-brand-taupe">
-                  The teacher can revise and resubmit this same proposal. It
-                  will return to the review queue when resubmitted.
-                </p>
-                {proposal.review_notes && (
-                  <div className="mt-3 whitespace-pre-wrap rounded-lg bg-white/70 p-3 text-sm text-brand-navy">
-                    {proposal.review_notes}
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction("approved")}
+                      disabled={acting || !countsToward}
+                      className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <CheckCircle2 size={16} /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction("revision_requested")}
+                      disabled={acting || !reviewNotes.trim()}
+                      className="focus-ring inline-flex items-center gap-2 rounded-xl border border-brand-gold/60 bg-white px-4 py-2 text-sm font-extrabold text-brand-navy disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <RotateCcw size={16} /> Send back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingAction("denied")}
+                      disabled={acting || !reviewNotes.trim()}
+                      className="focus-ring inline-flex items-center gap-2 rounded-xl border border-brand-junior/45 bg-white px-4 py-2 text-sm font-extrabold text-[#9f3d39] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Ban size={16} /> Deny
+                    </button>
                   </div>
                 )}
-              </div>
-            )}
 
-            {proposal.status === "denied" && (
-              <div className="rounded-xl border border-brand-junior/35 bg-brand-junior/5 p-4">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-[#9f3d39]">
-                  <Ban size={17} />
-                  Proposal denied
-                </div>
-                {proposal.review_notes && (
-                  <div className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-brand-navy">
-                    {proposal.review_notes}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {proposal.status === "approved" && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-800">
-                  <CheckCircle2 size={17} />
-                  Proposal approved
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-emerald-800/80">
-                  This class has been approved and published in the course
-                  catalog. It also appears in the teacher’s My Classes.
-                  Registration opens separately according to the registration
-                  schedule.
+                <p className="text-xs leading-relaxed text-brand-taupe">
+                  Approving publishes the class (sessions, teachers and meeting times) but doesn't open registration.
+                  Sending back lets the teacher edit and resubmit; denying closes it.
                 </p>
-              </div>
+              </>
+            ) : (
+              <p className="text-xs text-brand-taupe">You can view proposals. Reviewing them needs the class approval permission.</p>
             )}
           </div>
-        </div>
+        )}
       </aside>
     </div>
   );
 }
 
-function StatusBadge({ status }) {
-  const styles = {
-    submitted: "bg-brand-gold/15 text-brand-navy",
-    under_review: "bg-brand-sky/20 text-brand-navy",
-    revision_requested: "bg-brand-gold/20 text-brand-navy",
-    approved: "bg-emerald-100 text-emerald-800",
-    denied: "bg-brand-junior/15 text-brand-navy",
-    withdrawn: "bg-brand-sand/20 text-brand-taupe",
-    draft: "bg-brand-sand/20 text-brand-taupe",
-  };
-
+function Block({ title, children }) {
   return (
-    <span
-      className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
-        styles[status] || "bg-brand-sand/20 text-brand-taupe"
-      }`}
-    >
-      {titleCase(status || "unknown")}
-    </span>
+    <section>
+      <h3 className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Fact({ label, children }) {
+  return (
+    <div>
+      <dt className="text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">{label}</dt>
+      <dd className="mt-0.5 font-semibold text-brand-navy">{children}</dd>
+    </div>
+  );
+}
+
+function Muted({ children }) {
+  return <span className="text-sm font-normal italic text-brand-taupe/80">{children}</span>;
+}
+
+function Quote({ children }) {
+  return <span className="mt-2 block whitespace-pre-wrap rounded-lg bg-white/70 p-2.5 text-sm text-brand-navy">{children}</span>;
+}
+
+function Notice({ tone, icon: Icon, title, children }) {
+  const styles = {
+    gold: "border-brand-gold/45 bg-brand-gold/10 text-brand-navy",
+    red: "border-brand-junior/35 bg-brand-junior/5 text-[#9f3d39]",
+    green: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  }[tone];
+  return (
+    <div className={`rounded-xl border px-4 py-3 ${styles}`}>
+      <p className="flex items-center gap-2 text-sm font-extrabold">
+        <Icon size={16} /> {title}
+      </p>
+      {children && <div className="mt-1 text-xs leading-relaxed opacity-90">{children}</div>}
+    </div>
   );
 }
 
@@ -929,44 +729,6 @@ function confirmationDescription(action) {
   return "Confirm this action.";
 }
 
-function DetailGroup({ title, children }) {
-  return (
-    <div>
-      <div className="mb-2 text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
-        {title}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function SummaryBox({ label, value }) {
-  return (
-    <div className="rounded-xl border border-brand-sand/30 bg-brand-sand/5 p-3">
-      <div className="text-[11px] font-bold uppercase tracking-wide text-brand-taupe">
-        {label}
-      </div>
-      <div className="mt-1 text-sm font-extrabold text-brand-navy">{value}</div>
-    </div>
-  );
-}
-
-function BodyText({ value }) {
-  if (!value) {
-    return <EmptyValue>Not provided.</EmptyValue>;
-  }
-
-  return (
-    <p className="whitespace-pre-wrap text-sm leading-relaxed text-brand-taupe">
-      {value}
-    </p>
-  );
-}
-
-function EmptyValue({ children }) {
-  return <span className="text-sm italic text-brand-taupe/70">{children}</span>;
-}
-
 function formatProgram(program) {
   return program === "junior"
     ? "Junior"
@@ -994,44 +756,6 @@ function formatFee(value) {
     style: "currency",
     currency: "USD",
   }).format(amount);
-}
-
-function formatMeeting(meeting) {
-  const day = DAY_LABELS[Number(meeting.day_of_week)] || "Day not set";
-  const time = formatTime(meeting.start_time);
-  const duration = Number(meeting.duration_minutes);
-
-  return [
-    `${day} at ${time}`,
-    Number.isFinite(duration) ? `${duration} minutes` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function formatTime(value) {
-  if (!value) return "Time not set";
-
-  const [hourText, minuteText = "00"] = String(value).split(":");
-  const hour = Number(hourText);
-  const minute = Number(minuteText);
-
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) {
-    return value;
-  }
-
-  const date = new Date(2000, 0, 1, hour, minute);
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function formatSubmittedDate(proposal) {
-  const value = proposal.submitted_at || proposal.created_at;
-  return value
-    ? `Submitted ${formatDateTime(value)}`
-    : "Submission date unavailable";
 }
 
 function formatDateTime(value) {

@@ -1,149 +1,82 @@
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-
+import { useEffect, useMemo, useState } from "react";
 import { Users } from "lucide-react";
 
 import DirectoryFilters from "../components/directory/DirectoryFilters";
 import FamilyCard from "../components/directory/FamilyCard";
 import FamilyDetailDrawer from "../components/directory/FamilyDetailDrawer";
-
-import {
-  householdAudience,
-  loadMemberDirectory,
-} from "../data/directory";
+import { householdAudience, loadMemberDirectory } from "../data/directory";
 
 export default function DirectoryPage() {
   const [households, setHouseholds] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-
   const [search, setSearch] = useState("");
   const [audience, setAudience] = useState("all");
   const [state, setState] = useState("all");
-
-  const [selectedHousehold, setSelectedHousehold] =
-    useState(null);
+  const [selectedHousehold, setSelectedHousehold] = useState(null);
 
   useEffect(() => {
     let active = true;
-
-    setLoading(true);
-    setLoadError(null);
-
     loadMemberDirectory()
-      .then((result) => {
-        if (!active) return;
-
-        setHouseholds(result.households ?? []);
-      })
+      .then((result) => active && setHouseholds(result.households ?? []))
       .catch((error) => {
         if (!active) return;
-
-        console.error(
-          "Member directory failed to load:",
-          error,
-        );
-
-        setLoadError(
-          error.message ||
-            "The member directory could not be loaded.",
-        );
-
+        console.error("Member directory failed to load:", error);
+        setLoadError(error.message || "The member directory could not be loaded.");
         setHouseholds([]);
       })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
-
+      .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
   }, []);
 
-  const stateOptions = useMemo(() => {
-    return [
-      ...new Set(
-        households
-          .map(
-            (household) =>
-              household.location?.state,
-          )
-          .filter(Boolean),
-      ),
-    ].sort((a, b) => a.localeCompare(b));
-  }, [households]);
+  const stateOptions = useMemo(
+    () => [...new Set(households.map((h) => h.location?.state).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [households],
+  );
 
   const filteredHouseholds = useMemo(() => {
-    const normalizedSearch = search
-      .trim()
-      .toLowerCase();
+    const q = search.trim().toLowerCase();
+    return households
+      .filter((h) => {
+        if (audience !== "all" && householdAudience(h) !== audience) return false;
+        if (state !== "all" && h.location?.state !== state) return false;
+        if (!q) return true;
+        const searchable = [
+          h.familyName,
+          h.location?.city,
+          h.location?.state,
+          ...h.members.flatMap((m) => [
+            m.displayName,
+            m.firstName,
+            m.preferredName,
+            m.lastName,
+            m.workspaceEmail,
+            ...(m.teaching ?? []).map((t) => t.title),
+            ...(m.servicePositions ?? []).map((p) => p.title),
+          ]),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return searchable.includes(q);
+      })
+      .sort((a, b) => a.familyName.localeCompare(b.familyName));
+  }, [households, search, audience, state]);
 
-    return households.filter((household) => {
-      if (
-        audience !== "all" &&
-        householdAudience(household) !== audience
-      ) {
-        return false;
-      }
-
-      if (
-        state !== "all" &&
-        household.location?.state !== state
-      ) {
-        return false;
-      }
-
-      if (!normalizedSearch) {
-        return true;
-      }
-
-      const searchable = [
-        household.familyName,
-        household.location?.city,
-        household.location?.state,
-
-        ...household.members.flatMap((member) => [
-          member.displayName,
-          member.firstName,
-          member.preferredName,
-          member.lastName,
-          member.workspaceEmail,
-        ]),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      return searchable.includes(normalizedSearch);
-    });
-  }, [
-    households,
-    search,
-    audience,
-    state,
-  ]);
+  const filtered = search.trim() || audience !== "all" || state !== "all";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <header>
-        <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.14em] text-brand-taupe">
-          <Users size={18} />
-          Latter UP Community
-        </div>
-
-        <h1 className="brand-title mt-1 text-4xl text-brand-navy">
-          Member Directory
-        </h1>
-
-        <p className="mt-2 max-w-2xl text-brand-taupe">
-          Find Latter UP families and connect with
-          members of our community.
+        <h1 className="brand-title text-3xl text-brand-navy">Member Directory</h1>
+        <p className="mt-1 text-sm text-brand-taupe">
+          {loading || loadError
+            ? "Find Latter UP families and connect with members of our community."
+            : filtered
+              ? `${filteredHouseholds.length} of ${households.length} families`
+              : `${households.length} Latter UP families`}
         </p>
       </header>
 
@@ -155,73 +88,38 @@ export default function DirectoryPage() {
         state={state}
         onStateChange={setState}
         stateOptions={stateOptions}
+        onClear={filtered ? () => { setSearch(""); setAudience("all"); setState("all"); } : null}
       />
 
-      {!loading && !loadError && (
-        <div className="flex items-center justify-between gap-4">
-          <p className="text-sm font-semibold text-brand-taupe">
-            {filteredHouseholds.length}{" "}
-            {filteredHouseholds.length === 1
-              ? "family"
-              : "families"}
-          </p>
-        </div>
-      )}
-
-      {loading && (
-        <div className="rounded-2xl border border-brand-sand/45 bg-white px-6 py-10 text-center text-sm font-semibold text-brand-taupe">
-          Loading member directory…
-        </div>
-      )}
+      {loading && <p className="text-sm font-semibold text-brand-taupe">Loading member directory…</p>}
 
       {loadError && !loading && (
         <div className="rounded-2xl border border-brand-junior/35 bg-brand-junior/10 px-5 py-4 text-sm font-semibold text-brand-navy">
           We couldn't load the member directory.
-          <div className="mt-1 font-normal text-brand-taupe">
-            {loadError}
-          </div>
+          <div className="mt-1 font-normal text-brand-taupe">{loadError}</div>
         </div>
       )}
 
-      {!loading &&
-        !loadError &&
-        filteredHouseholds.length === 0 && (
-          <div className="rounded-2xl border border-brand-sand/45 bg-white px-6 py-12 text-center">
-            <Users
-              size={28}
-              className="mx-auto text-brand-sky"
-            />
+      {!loading && !loadError && filteredHouseholds.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-brand-sand/60 bg-brand-sand/5 px-6 py-10 text-center">
+          <Users size={26} className="mx-auto text-brand-sky" />
+          <p className="mt-2 font-extrabold text-brand-navy">No families found</p>
+          <p className="mt-1 text-sm text-brand-taupe">Try a different name or clear the filters.</p>
+        </div>
+      )}
 
-            <h2 className="mt-3 font-extrabold text-brand-navy">
-              No families found
-            </h2>
-
-            <p className="mt-1 text-sm text-brand-taupe">
-              Try changing your search or filters.
-            </p>
-          </div>
-        )}
-
-      {!loading &&
-        !loadError &&
-        filteredHouseholds.length > 0 && (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {filteredHouseholds.map((household) => (
-              <FamilyCard
-                key={household.id}
-                household={household}
-                onOpen={setSelectedHousehold}
-              />
-            ))}
-          </div>
-        )}
+      {!loading && !loadError && filteredHouseholds.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {filteredHouseholds.map((household) => (
+            <FamilyCard key={household.id} household={household} onOpen={setSelectedHousehold} />
+          ))}
+        </div>
+      )}
 
       <FamilyDetailDrawer
         household={selectedHousehold}
         open={Boolean(selectedHousehold)}
-        onClose={() =>
-          setSelectedHousehold(null)
-        }
+        onClose={() => setSelectedHousehold(null)}
       />
     </div>
   );

@@ -26,6 +26,7 @@ import WeeklySchedule, {
   meetingText,
   termsFor,
 } from "../components/classes/WeeklySchedule";
+import ClassInfoDialog from "../components/classes/ClassInfoDialog";
 import {
   acceptWaitlistOffer,
   leaveWaitlist,
@@ -33,7 +34,9 @@ import {
   registerPlan,
   removeFromPlan,
   reorderPlan,
+  requestClassException,
   setPlanItemWaitlist,
+  withdrawClassException,
   withdrawEnrollment,
 } from "../data/classPlans";
 import { classPrice, priceText } from "../lib/classPrice";
@@ -52,6 +55,7 @@ export default function ClassPlannerPage() {
   const [results, setResults] = useState(null);
   const [withdrawing, setWithdrawing] = useState(null); // grouped registered class being withdrawn
   const [notice, setNotice] = useState("");
+  const [openClass, setOpenClass] = useState(null); // class shown in the details window
 
   async function refresh() {
     const next = await loadClassPlans();
@@ -283,7 +287,7 @@ export default function ClassPlannerPage() {
           )}
         </div>
         <ScheduleLegend />
-        <WeeklySchedule classes={all.filter((c) => inTerm(c, activeTerm))} conflicts={conflicts} />
+        <WeeklySchedule classes={all.filter((c) => inTerm(c, activeTerm))} conflicts={conflicts} onSelect={setOpenClass} />
       </section>
 
       {/* Plan list */}
@@ -316,6 +320,14 @@ export default function ClassPlannerPage() {
                   onMove={move}
                   onRemove={removeItems}
                   onWaitlist={setWaitlist}
+                  onOpen={(c) => setOpenClass({ ...c, kind: "planned" })}
+                  exceptionActions={{
+                    studentName: student.first_name,
+                    studentProgram: student.member_type,
+                    canAct: student.can_register,
+                    request: (offeringId, reason) => run(() => requestClassException(student.id, offeringId, reason)),
+                    withdraw: (requestId) => run(() => withdrawClassException(requestId)),
+                  }}
                 />
               ))}
             </ol>
@@ -347,7 +359,7 @@ export default function ClassPlannerPage() {
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-semibold text-brand-navy">{first.title}</span>
+                        <ClassTitleButton title={first.title} onClick={() => setOpenClass({ ...first, kind: "waitlisted" })} />
                         <PeriodBadge periods={g.items.map((c) => c.offering_period)} />
                         <span className="text-xs text-brand-taupe">
                           {first.meetings?.length ? first.meetings.map(meetingText).join("; ") : "No set meeting time"}
@@ -386,6 +398,7 @@ export default function ClassPlannerPage() {
           <h2 className="text-lg font-extrabold text-brand-navy">Registered</h2>
           <ClassListTable
             classes={student.enrolled}
+            onSelect={(c) => setOpenClass({ ...c, kind: "enrolled" })}
             renderAction={(g) =>
               g.offerings.some((o) => o.can_withdraw) ? (
                 <button type="button" className="text-xs font-semibold text-red-700 underline hover:text-red-900"
@@ -397,11 +410,21 @@ export default function ClassPlannerPage() {
           />
         </section>
       )}
+
+      <ClassInfoDialog item={openClass} allClasses={all} onClose={() => setOpenClass(null)} showClassroom={false} />
     </PageShell>
   );
 }
 
 // ---------- pieces ----------
+
+function ClassTitleButton({ title, onClick }) {
+  return (
+    <button type="button" onClick={onClick} className="focus-ring rounded text-left font-semibold text-brand-navy underline decoration-brand-sand underline-offset-2 hover:decoration-brand-navy">
+      {title}
+    </button>
+  );
+}
 
 // Family-wide registration status for the year shown (moved here from the dashboard).
 // Uses each program's status from get_my_class_plans (get_household_registration_status).
@@ -565,6 +588,29 @@ function WaitlistChip({ entry, label, canAct, busy, onLeave, onAccept }) {
   const [confirming, setConfirming] = useState(false);
   const prefix = label ? `${label} · ` : "";
 
+  if (entry.held) {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+          {prefix}Exception approved · added after registration closes if there's room
+        </span>
+        {canAct && !confirming && (
+          <button type="button" className="btn-icon-danger !p-1.5" disabled={busy} title="Leave this line"
+            aria-label="Leave this line" onClick={() => setConfirming(true)}>
+            <Trash2 size={15} />
+          </button>
+        )}
+        {canAct && confirming && (
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-800">
+            Leave the line?
+            <button type="button" disabled={busy} onClick={onLeave} className="rounded-md bg-red-700 px-2 py-0.5 font-semibold text-white">Leave</button>
+            <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="font-semibold underline">Cancel</button>
+          </span>
+        )}
+      </span>
+    );
+  }
+
   if (entry.waitlist_status === "offered") {
     const expires = entry.offer_expires_at
       ? new Date(entry.offer_expires_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
@@ -678,7 +724,7 @@ function seatLabel(c) {
   return "Open";
 }
 
-function PlanRow({ group, index, count, editable, busy, conflicts, registrationOpen, onMove, onRemove, onWaitlist }) {
+function PlanRow({ group, index, count, editable, busy, conflicts, registrationOpen, onMove, onRemove, onWaitlist, onOpen, exceptionActions }) {
   const items = group.items;
   const first = items[0];
   const multi = items.length > 1;
@@ -694,7 +740,6 @@ function PlanRow({ group, index, count, editable, busy, conflicts, registrationO
     problems.push(`${affected.length === items.length || !multi ? "" : affected.map((c) => shortSession(c.offering_period)).join(", ") + ": "}Same time as ${conflictNames.join(", ")}`);
   }
   const checks = [
-    [(c) => c.age_eligible === false, "Outside this class's age range (an exception is needed)"],
     [(c) => c.status !== "published" && c.status !== "registration_open", "No longer available"],
     [(c) => c.plannable_now === false, "Registration is not available for this existing class."],
     [(c) => c.plannable_now !== false && registrationOpen && c.registration_open_now === false, "Not part of the current registration period"],
@@ -704,11 +749,13 @@ function PlanRow({ group, index, count, editable, busy, conflicts, registrationO
     else items.filter(test).forEach((c) => add(c, text));
   }
 
+  const exception = items.find((c) => c.exception)?.exception || null;
+  const needsException = items.some((c) => c.age_eligible === false) && exception?.status !== "approved";
   const waitlistOn = items.every((c) => c.join_waitlist_if_full);
   const sameSeats = !multi; // one chip per planned session, each removable on its own
 
   return (
-    <li className={`rounded-xl border border-brand-sand/50 px-3 py-2.5 ${problems.length ? "border-l-4 border-l-red-500" : ""}`}>
+    <li className={`rounded-xl border border-brand-sand/50 px-3 py-2.5 ${problems.length || needsException ? "border-l-4 border-l-red-500" : ""}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[11px] font-bold text-white">
           {index + 1}
@@ -716,7 +763,7 @@ function PlanRow({ group, index, count, editable, busy, conflicts, registrationO
 
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold text-brand-navy">{first.title}</span>
+            <ClassTitleButton title={first.title} onClick={() => onOpen?.(first)} />
             <PeriodBadge periods={items.map((c) => c.offering_period)} />
             <span className="text-xs text-brand-taupe">
               {first.meetings?.length ? first.meetings.map(meetingText).join("; ") : "No set meeting time"}
@@ -769,14 +816,102 @@ function PlanRow({ group, index, count, editable, busy, conflicts, registrationO
           <AlertTriangle size={13} className="shrink-0" /> {t}
         </p>
       ))}
+      {(needsException || exception) && (
+        <ExceptionLine
+          exception={exception}
+          needed={needsException}
+          offeringId={first.class_offering_id}
+          classProgram={first.program}
+          busy={busy}
+          {...exceptionActions}
+        />
+      )}
 
     </li>
+  );
+}
+
+// Age exception for the whole class (all sessions): request, status, withdraw.
+function ExceptionLine({ exception, needed, offeringId, classProgram, busy, studentName, studentProgram, canAct, request, withdraw }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const status = exception?.status;
+
+  if (status === "approved") {
+    return (
+      <p className="mt-1 pl-9 text-xs font-semibold text-emerald-700">
+        <CheckCircle2 size={13} className="mr-1 inline align-[-2px]" />
+        Exception approved for all sessions{exception.review_notes ? ` · “${exception.review_notes}”` : ""}
+      </p>
+    );
+  }
+  if (!needed) return null;
+
+  if (status === "pending") {
+    return (
+      <p className="mt-1 flex flex-wrap items-center gap-2 pl-9 text-xs font-semibold text-brand-navy">
+        <span className="rounded-full bg-brand-gold/30 px-2 py-0.5">Exception requested · waiting for the teacher</span>
+        {canAct && (
+          <button type="button" disabled={busy} onClick={() => withdraw(exception.id)} className="underline">Withdraw request</button>
+        )}
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-1 pl-9 text-xs">
+      <p className="flex flex-wrap items-center gap-2 font-semibold text-red-700">
+        <AlertTriangle size={13} className="shrink-0" />
+        {status === "denied"
+          ? `Exception denied${exception.review_notes ? `: “${exception.review_notes}”` : ""}`
+          : classProgram && studentProgram && classProgram !== studentProgram
+            ? `This is a ${classProgram === "junior" ? "Junior" : "Youth"} class. An exception is needed.`
+            : "Outside this class's age range. An exception is needed."}
+        {canAct && !open && (
+          <button type="button" disabled={busy} onClick={() => setOpen(true)}
+            className="rounded-lg border border-brand-navy px-2 py-0.5 font-bold text-brand-navy hover:bg-brand-sky/10">
+            {status === "denied" ? "Ask again" : "Request an exception"}
+          </button>
+        )}
+      </p>
+      {open && (
+        <form
+          className="mt-2 max-w-xl space-y-2 rounded-xl border border-brand-sand/50 bg-brand-sand/5 p-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!reason.trim()) return;
+            await request(offeringId, reason.trim());
+            setOpen(false);
+            setReason("");
+          }}
+        >
+          <label className="block font-semibold text-brand-navy">
+            Why is this class a good fit for {studentName}?
+            <textarea
+              required
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-brand-sand/60 px-2 py-1.5 font-normal text-brand-navy"
+            />
+          </label>
+          <p className="text-brand-taupe">
+            One request covers every session of this class. The teacher can answer any time; if approved, {studentName} is added after registration closes if there's room.
+          </p>
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary !px-3 !py-1.5 text-xs" disabled={busy || !reason.trim()}>Send request</button>
+            <button type="button" className="text-xs font-bold underline" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 
 function Results({ results, onClose }) {
   const label = {
     enrolled: "Registered",
+    held: "In line · added after registration closes if there's room",
     already_enrolled: "Already registered",
     waitlisted: "Waitlisted",
     full: "Full (not waitlisted)",

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, Loader2, Pencil, Plus, X } from "lucide-react";
 import MeetingListField from "../contributions/MeetingListField";
+import CharCount from "./CharCount";
 import { loadClassBasePrices, loadMyClassProposals, submitClassProposal, resubmitClassProposal } from "../../data/classProposals";
 import { money as formatMoney } from "../../lib/classPrice";
 import { useAuth } from "../../contexts/AuthContext";
@@ -197,8 +198,8 @@ export default function ClassProposalsPanel({ startOpen = false, onLoaded }) {
           <fieldset><legend className={labelClass}>Term or session *</legend><p className="mb-2 text-xs text-brand-taupe">Youth: select one term. Junior: select one or more sessions.</p><div className="flex flex-wrap gap-4">{(form.program === "youth" ? YOUTH : JUNIOR).map(([value, label]) => <label key={value} className="flex items-center gap-2 text-sm text-brand-navy"><input type={form.program === "youth" ? "radio" : "checkbox"} name="offeringPeriods" checked={form.offeringPeriods.includes(value)} onChange={() => form.program === "youth" ? set("offeringPeriods", [value]) : togglePeriod(value)} />{label}</label>)}</div></fieldset>
           <div><label className={labelClass} htmlFor="proposal-teacher">Teacher</label><input id="proposal-teacher" className={`${fieldClass} bg-brand-sand/10`} value={teacherName} readOnly aria-readonly="true" /><p className="mt-1 text-xs text-brand-taupe">You are automatically assigned as the primary teacher. Only an admin can add co-teachers.</p></div>
           <MeetingListField meetings={form.meetings} onChange={(value) => set("meetings", value)} disabled={saving} />
-          <label className={labelClass}>Description<textarea className={fieldClass} rows={4} value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
-          <label className={labelClass}>Prerequisites<textarea className={fieldClass} rows={2} value={form.prerequisites} onChange={(e) => set("prerequisites", e.target.value)} /></label>
+          <label className={labelClass}>Description<textarea className={fieldClass} rows={4} maxLength={1000} value={form.description} onChange={(e) => set("description", e.target.value)} /><CharCount value={form.description} max={1000} /></label>
+          <label className={labelClass}>Prerequisites<textarea className={fieldClass} rows={2} maxLength={300} value={form.prerequisites} onChange={(e) => set("prerequisites", e.target.value)} placeholder="Leave blank if there are none" /><CharCount value={form.prerequisites} max={300} /></label>
           <div className="grid gap-4 sm:grid-cols-2"><label className={labelClass}>Syllabus URL<input className={fieldClass} type="url" value={form.syllabusUrl} onChange={(e) => set("syllabusUrl", e.target.value)} /></label><label className={labelClass}>Intro video URL<input className={fieldClass} type="url" value={form.introVideoUrl} onChange={(e) => set("introVideoUrl", e.target.value)} /></label></div>
           <div className="grid gap-4 sm:grid-cols-2"><div><label className={labelClass}>Class size (maximum students)<input className={`${fieldClass} disabled:bg-stone-100 disabled:text-brand-taupe`} type="number" min="1" step="1" disabled={form.unlimited} value={form.unlimited ? "" : form.maxEnrollment} onChange={(e) => set("maxEnrollment", e.target.value)} placeholder={form.unlimited ? "No limit" : String(basePrices?.default_max_enrollment?.[form.program] ?? "")} /></label>
             <label className="mt-2 flex items-center gap-2 text-sm text-brand-navy">
