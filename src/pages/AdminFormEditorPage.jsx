@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState,  } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Plus, Trash2 } from "lucide-react";
 import {
   loadAdminForm,
   saveAdminForm,
@@ -408,62 +408,45 @@ export default function AdminFormEditorPage() {
     : `${window.location.origin}/${form.response_scope === "public" ? "f" : "forms"}/${form.slug}`;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          to="/admin/forms"
-          className="text-sm font-semibold text-brand-navy underline"
-        >
-          ← Back to Forms
+    <div className="space-y-5">
+      <header>
+        <Link to="/admin/forms" className="focus-ring inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-brand-taupe hover:text-brand-navy">
+          <ArrowLeft size={14} /> Forms
         </Link>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="brand-title text-3xl text-brand-navy">
-            {isNew ? "New Form" : form.title || "Untitled form"}
-          </h1>
-          <div className="flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="brand-title flex flex-wrap items-center gap-3 text-3xl text-brand-navy">
+              {isNew ? "New form" : form.title || "Untitled form"}
+              {!isNew && (
+                <span className={`rounded-full px-2.5 py-0.5 font-sans text-[11px] font-extrabold uppercase tracking-wide ${EDITOR_STATUS_TONE[form.status] ?? ""}`}>
+                  {form.status}
+                </span>
+              )}
+            </h1>
+            {!isNew && <FormLink link={link} />}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isNew && (
+              <Link to={`/admin/forms/${form.id}/responses`} className="mr-1 text-sm font-bold text-brand-navy underline-offset-2 hover:underline">
+                {form.response_count} {form.response_count === 1 ? "response" : "responses"}
+              </Link>
+            )}
             {!form.system_key && !isNew && form.status !== "published" && (
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => changeStatus("published")}
-              >
+              <button type="button" className="btn-secondary !px-4 !py-2 text-sm" onClick={() => changeStatus("published")}>
                 Publish
               </button>
             )}
             {!form.system_key && !isNew && form.status === "published" && (
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => changeStatus("closed")}
-              >
+              <button type="button" className="btn-secondary !px-4 !py-2 text-sm" onClick={() => changeStatus("closed")}>
                 Close
               </button>
             )}
-            {!isNew && (
-              <Link
-                to={`/admin/forms/${form.id}/responses`}
-                className="btn-secondary"
-              >
-                Responses ({form.response_count})
-              </Link>
-            )}
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={saving}
-              onClick={save}
-            >
+            <button type="button" className="btn-primary !px-5 !py-2 text-sm" disabled={saving} onClick={save}>
               {saving ? "Saving…" : "Save"}
             </button>
           </div>
         </div>
-        {!isNew && (
-          <p className="mt-2 text-sm text-brand-taupe">
-            Status: <strong className="capitalize">{form.status}</strong> ·
-            Link: <span className="break-all">{link}</span>
-          </p>
-        )}
-      </div>
+      </header>
 
       {error && (
         <p
@@ -899,5 +882,36 @@ export default function AdminFormEditorPage() {
         </button>
       </div>
     </div>
+  );
+}
+
+const EDITOR_STATUS_TONE = {
+  draft: "bg-brand-sand/20 text-brand-taupe",
+  published: "bg-emerald-50 text-emerald-700",
+  closed: "bg-brand-gold/15 text-brand-navy",
+  archived: "bg-brand-sand/20 text-brand-taupe",
+};
+
+function FormLink({ link }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-brand-taupe">
+      <a href={link} target="_blank" rel="noreferrer" className="break-all underline-offset-2 hover:underline">{link}</a>
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(link);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          } catch {
+            /* select it by hand */
+          }
+        }}
+        className="focus-ring inline-flex items-center gap-1 rounded-lg border border-brand-sand/50 px-2 py-0.5 text-xs font-bold text-brand-navy hover:bg-brand-sand/10"
+      >
+        {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "Copied" : "Copy link"}
+      </button>
+    </p>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   CalendarDays,
   CheckCircle2,
@@ -40,6 +40,12 @@ async function loadKeyMeetings() {
   if (error) throw error;
   return Array.isArray(data) ? data : [];
 }
+
+const SETTINGS_TABS = [
+  ["calendar", "Calendar"],
+  ["classes", "Classes"],
+  ["membership", "Membership"],
+];
 
 function displayMeetingTime(time) {
   if (!time) return "";
@@ -937,6 +943,9 @@ export default function AdminSchoolYearSettingsPage() {
   const [years, setYears] = useState([]);
   const [periods, setPeriods] = useState([]);
   const [selectedYearId, setSelectedYearId] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = SETTINGS_TABS.some(([k]) => k === searchParams.get("tab")) ? searchParams.get("tab") : "calendar";
+  const setTab = (key) => setSearchParams(key === "calendar" ? {} : { tab: key }, { replace: true });
   const [loading, setLoading] = useState(allowed);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null);
@@ -1494,27 +1503,67 @@ export default function AdminSchoolYearSettingsPage() {
       </p>
     );
 
+  function chooseYear(id) {
+    setActivationError("");
+    setActivationNotice("");
+    setSelectedYearId(id);
+    cancelEdit();
+    cancelYearEdit();
+    setNotice("");
+    setYearNotice("");
+    setClosureForm(null);
+    setClosureFormError("");
+    setClosureNotice("");
+    setMeetingForm(null);
+    setMeetingFormError("");
+    setMeetingNotice("");
+  }
+
   return (
-    <div className="space-y-6">
-      <Link
-        to="/admin"
-        className="inline-flex items-center gap-1 text-sm font-bold text-brand-sky hover:underline"
-      >
-        <ChevronLeft size={16} /> Back to Admin
-      </Link>
-      <header className="flex items-start gap-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-gold/15 text-brand-gold">
-          <CalendarDays size={24} />
+    <div className="space-y-5">
+      <header>
+        <Link to="/admin" className="focus-ring inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-brand-taupe hover:text-brand-navy">
+          <ChevronLeft size={14} /> Admin
+        </Link>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+          <h1 className="brand-title text-3xl text-brand-navy">School Year &amp; Settings</h1>
+          {years.length > 0 && (
+            <label className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
+              School year
+              <select
+                id="school-year-select"
+                className="focus-ring rounded-lg border border-brand-sand/60 bg-white px-3 py-1.5 text-sm font-bold normal-case tracking-normal text-brand-navy"
+                value={selectedYearId}
+                disabled={saving || activationBusy}
+                onChange={(event) => chooseYear(event.target.value)}
+              >
+                {years.map((year) => (
+                  <option key={year.id} value={year.id}>
+                    {year.name}
+                    {year.is_current ? " (current)" : ""}
+                    {year.is_enrollment_year ? " (enrollment)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
-        <div>
-          <h1 className="brand-title text-3xl text-brand-navy">
-            School Year & Settings
-          </h1>
-          <p className="mt-1 text-sm text-brand-taupe">
-            Manage school-year dates, program sessions, breaks, holidays, and
-            key meetings.
-          </p>
-        </div>
+        <nav role="tablist" aria-label="Settings sections" className="mt-4 flex flex-wrap gap-1 border-b border-brand-sand/40">
+          {SETTINGS_TABS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`focus-ring -mb-px border-b-2 px-4 py-2.5 text-sm font-extrabold transition ${
+                tab === key ? "border-brand-navy text-brand-navy" : "border-transparent text-brand-taupe hover:text-brand-navy"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
       <ConfirmDialog
         open={Boolean(confirmActivation)}
@@ -1778,6 +1827,8 @@ export default function AdminSchoolYearSettingsPage() {
         </div>
       ) : (
         <>
+          {tab === "calendar" && (
+            <>
           <section className="rounded-2xl border border-brand-sand/40 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
@@ -1846,41 +1897,6 @@ export default function AdminSchoolYearSettingsPage() {
                   </p>
                 ) : (
                   <div className="mt-3 space-y-3">
-                    <label
-                      className="block text-sm font-bold text-brand-navy"
-                      htmlFor="school-year-select"
-                    >
-                      View school year
-                    </label>
-                    <select
-                      id="school-year-select"
-                      className="w-full max-w-md rounded-xl border border-brand-sand/60 bg-white px-3 py-2 text-brand-navy"
-                      value={selectedYearId}
-                      disabled={saving || activationBusy}
-                      onChange={(event) => {
-                        setActivationError("");
-                        setActivationNotice("");
-                        setSelectedYearId(event.target.value);
-                        cancelEdit();
-                        cancelYearEdit();
-                        setNotice("");
-                        setYearNotice("");
-                        setClosureForm(null);
-                        setClosureFormError("");
-                        setClosureNotice("");
-                        setMeetingForm(null);
-                        setMeetingFormError("");
-                        setMeetingNotice("");
-                      }}
-                    >
-                      {years.map((year) => (
-                        <option key={year.id} value={year.id}>
-                          {year.name}
-                          {year.is_current ? " (Current)" : ""}
-                          {year.is_enrollment_year ? " (Enrollment)" : ""}
-                        </option>
-                      ))}
-                    </select>
                     {selectedYear && (
                       <div className="space-y-3">
                         {editingYear ? (
@@ -2021,45 +2037,6 @@ export default function AdminSchoolYearSettingsPage() {
               </div>
             )}
           </section>
-          <DuesSettings
-            key={`dues-${selectedYearId}`}
-            year={selectedYear}
-            canManage={canManage}
-            onSaved={async () => {
-              const refreshed = await loadSchoolYearSettings();
-              setYears(refreshed.years);
-            }}
-          />
-          <RefundDeadlineSettings
-            key={`refunds-${selectedYearId}`}
-            schoolYearId={selectedYearId}
-            canManage={canManage}
-          />
-          <ClassPricingSettings
-            key={`prices-${selectedYearId}`}
-            schoolYearId={selectedYearId}
-            canManage={canManage}
-          />
-          <ClassSizeSettings
-            key={`sizes-${selectedYearId}`}
-            schoolYearId={selectedYearId}
-            canManage={canManage}
-          />
-          <MembershipEnrollmentSettings
-            key={`enrollment-${selectedYearId}`}
-            schoolYearId={selectedYearId}
-            canManage={canManage}
-          />
-          <AnnualAgreementsSettings
-            key={`agreements-${selectedYearId}`}
-            schoolYearId={selectedYearId}
-            canManage={canManage}
-          />
-          <AnnualFeedbackSettings
-            key={`feedback-${selectedYearId}`}
-            schoolYearId={selectedYearId}
-            canManage={canManage}
-          />
           <section className="rounded-2xl border border-brand-sand/40 bg-white p-5 shadow-sm">
             <button
               type="button"
@@ -2796,6 +2773,55 @@ export default function AdminSchoolYearSettingsPage() {
               </div>
             )}
           </section>
+            </>
+          )}
+          {tab === "classes" && (
+            <>
+          <ClassPricingSettings
+            key={`prices-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+          <ClassSizeSettings
+            key={`sizes-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+          <RefundDeadlineSettings
+            key={`refunds-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+            </>
+          )}
+          {tab === "membership" && (
+            <>
+          <DuesSettings
+            key={`dues-${selectedYearId}`}
+            year={selectedYear}
+            canManage={canManage}
+            onSaved={async () => {
+              const refreshed = await loadSchoolYearSettings();
+              setYears(refreshed.years);
+            }}
+          />
+          <MembershipEnrollmentSettings
+            key={`enrollment-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+          <AnnualAgreementsSettings
+            key={`agreements-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+          <AnnualFeedbackSettings
+            key={`feedback-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+            </>
+          )}
         </>
       )}
     </div>

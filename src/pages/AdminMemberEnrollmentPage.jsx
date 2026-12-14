@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
 import AgreementEditorModal from "../components/admin/AgreementEditorModal";
 import { HouseholdPanel } from "./AdminHouseholdsPage";
@@ -8,7 +7,7 @@ import {
   loadAdminMembershipEnrollmentStatus,
   recordAnnualMeeting,
 } from "../data/adminMembershipEnrollment";
-import EnrollmentAdminNav from "../components/admin/EnrollmentAdminNav";
+import EnrollmentAdminNav, { YearSelect } from "../components/admin/EnrollmentAdminNav";
 
 const PROGRESS = {
   not_started: {
@@ -161,48 +160,9 @@ export default function AdminMembershipEnrollmentPage() {
     }
   }
 
-  const feedbackRequiredCount = current.filter(
-    (h) => h.feedback_required,
-  ).length;
-
   return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          to="/admin"
-          className="text-sm font-semibold text-brand-navy underline"
-        >
-          ← Back to Admin
-        </Link>
-        <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-brand-junior">
-          Annual Enrollment
-        </p>
-        <h1 className="brand-title mt-2 text-3xl text-brand-navy">
-          Membership Enrollment Status
-        </h1>
-        <div className="mt-2 flex flex-wrap gap-4 text-sm font-semibold text-brand-navy">
-          <div className="mt-4">
-            <EnrollmentAdminNav />
-          </div>
-        </div>
-      </div>
-
-      <label className="block text-sm font-semibold text-brand-navy">
-        School year
-        <select
-          value={yearId}
-          onChange={(e) => setYearId(e.target.value)}
-          className="mt-1 block rounded-lg border border-brand-sand/60 bg-white px-3 py-2 text-brand-navy"
-        >
-          {years.map((y) => (
-            <option key={y.id} value={y.id}>
-              {y.name}
-              {y.is_current ? " (current)" : ""}
-              {y.is_enrollment_year && !y.is_current ? " (enrollment)" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="space-y-5">
+      <EnrollmentAdminNav right={years.length > 0 && <YearSelect years={years} value={yearId} onChange={setYearId} enrollmentLabel />} />
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-5">
@@ -216,83 +176,80 @@ export default function AdminMembershipEnrollmentPage() {
 
       {!loading && !error && data && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {["not_started", "in_progress", "complete", "inactive"].map(
-              (key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() =>
-                    setProgressFilter(progressFilter === key ? "all" : key)
-                  }
-                  aria-pressed={progressFilter === key}
-                  className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition ${
-                    progressFilter === key
-                      ? "border-brand-navy ring-2 ring-brand-navy/20"
-                      : "border-brand-sand/45"
-                  }`}
-                >
-                  <p className="text-xs font-bold uppercase tracking-wide text-brand-taupe">
-                    {PROGRESS[key].label}
-                  </p>
-                  <p className="mt-1 text-2xl font-extrabold text-brand-navy">
-                    {progressCounts[key]}
-                  </p>
-                </button>
-              ),
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-brand-sand/45 bg-white p-4 shadow-sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-brand-taupe">
-              Requirements completed (of {current.length} current households)
-            </p>
-            <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-brand-navy">
-              {REQUIREMENTS.map(([key, label, isDone]) => {
-                const pool =
-                  key === "feedback"
-                    ? current.filter((h) => h.feedback_required)
-                    : current;
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {["all", "not_started", "in_progress", "complete", "inactive"].map((key) => {
+                const active = progressFilter === key;
                 return (
-                  <span key={key}>
-                    {label}:{" "}
-                    <strong>
-                      {pool.filter(isDone).length} /{" "}
-                      {key === "feedback"
-                        ? feedbackRequiredCount
-                        : current.length}
-                    </strong>
-                  </span>
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setProgressFilter(key)}
+                    aria-pressed={active}
+                    className={`focus-ring rounded-full border px-3 py-1.5 text-sm font-bold transition ${
+                      active ? "border-brand-navy bg-brand-navy text-white" : "border-brand-sand/60 bg-white text-brand-navy hover:border-brand-sky"
+                    }`}
+                  >
+                    {key === "all" ? "All" : PROGRESS[key].label}{" "}
+                    <span className={active ? "text-white/70" : "text-brand-taupe"}>{key === "all" ? households.length : progressCounts[key]}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-extrabold uppercase tracking-wide text-brand-taupe">Still needed</span>
+              {REQUIREMENTS.map(([key, label, isDone]) => {
+                const pool = key === "feedback" ? current.filter((h) => h.feedback_required) : current;
+                const missingCount = pool.filter((h) => !isDone(h)).length;
+                const active = missing === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setMissing(active ? "" : key)}
+                    aria-pressed={active}
+                    title={`${pool.length - missingCount} of ${pool.length} done`}
+                    className={`focus-ring rounded-full border px-2.5 py-1 text-xs font-bold transition ${
+                      active
+                        ? "border-brand-gold bg-brand-gold/25 text-brand-navy"
+                        : missingCount === 0
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-brand-sand/60 bg-white text-brand-navy hover:border-brand-gold"
+                    }`}
+                  >
+                    {label} {missingCount === 0 ? "✓" : missingCount}
+                  </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search family, Family ID, or manager"
-              className="w-full rounded-xl border border-brand-sand/60 bg-white px-3 py-2.5 text-sm text-brand-navy sm:max-w-sm"
+              placeholder="Search family, Family ID or manager"
+              className="focus-ring w-full rounded-xl border border-brand-sand/50 bg-white px-3 py-2 text-sm text-brand-navy sm:max-w-sm"
             />
-            <label className="flex items-center gap-2 text-sm font-semibold text-brand-navy">
-              Missing
-              <select
-                value={missing}
-                onChange={(e) => setMissing(e.target.value)}
-                className="rounded-lg border border-brand-sand/60 bg-white px-3 py-2 font-normal text-brand-navy"
-              >
-                <option value="">Any requirement</option>
-                {REQUIREMENTS.map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
             <p className="text-sm text-brand-taupe">
               Showing {visible.length} of {households.length}
+              {(missing || progressFilter !== "all" || search) && (
+                <>
+                  {" · "}
+                  <button
+                    type="button"
+                    className="font-bold text-brand-navy underline"
+                    onClick={() => {
+                      setMissing("");
+                      setProgressFilter("all");
+                      setSearch("");
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                </>
+              )}
             </p>
           </div>
 
@@ -302,9 +259,9 @@ export default function AdminMembershipEnrollmentPage() {
             </p>
           )}
 
-          <div className="overflow-x-auto rounded-2xl border border-brand-sand/45 bg-white shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
             <table className="min-w-full text-left text-sm">
-              <thead className="border-b border-brand-sand/40 text-xs uppercase tracking-wide text-brand-taupe">
+              <thead className="border-b border-brand-sand/30 bg-stone-50 text-[11px] font-extrabold uppercase tracking-wide text-brand-taupe">
                 <tr>
                   <th className="px-4 py-3">Family</th>
                   <th className="px-4 py-3">Progress</th>
@@ -328,7 +285,7 @@ export default function AdminMembershipEnrollmentPage() {
                   </tr>
                 ) : (
                   visible.map((h) => (
-                    <tr key={h.household_id}>
+                    <tr key={h.household_id} className="hover:bg-brand-sky/5">
                       <td className="px-4 py-3">
                         <button
                           type="button"

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Copy, Plus } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, Plus } from "lucide-react";
 import {
   loadAdminForms,
   setAdminFormStatus,
@@ -181,7 +181,7 @@ export default function AdminFormsPage() {
   const [forms, setForms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
+  const [view, setView] = useState("current");
   const [reloadKey, setReloadKey] = useState(0);
   const [duplicating, setDuplicating] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -204,180 +204,95 @@ export default function AdminFormsPage() {
     }
   }
 
-  const visible = forms.filter((f) => showArchived || f.status !== "archived");
+  const archivedCount = forms.filter((f) => f.status === "archived").length;
+  const visible = forms.filter((f) => (view === "archived" ? f.status === "archived" : f.status !== "archived"));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          to="/admin"
-          className="text-sm font-semibold text-brand-navy underline"
-        >
-          ← Back to Admin
+    <div className="space-y-5">
+      <header>
+        <Link to="/admin" className="focus-ring inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-brand-taupe hover:text-brand-navy">
+          <ArrowLeft size={14} /> Admin
         </Link>
-        <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-brand-junior">
-          Forms
-        </p>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="brand-title text-3xl text-brand-navy">Forms</h1>
-          <Link to="/admin/forms/new" className="btn-primary">
-            <Plus size={16} /> New Form
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="brand-title text-3xl text-brand-navy">Forms</h1>
+            <p className="mt-1 text-sm text-brand-taupe">Forms for members, families and students, plus the public interest form and application.</p>
+          </div>
+          <Link to="/admin/forms/new" className="btn-primary inline-flex items-center gap-1.5 !px-4 !py-2 text-sm">
+            <Plus size={15} /> New form
           </Link>
         </div>
+      </header>
+
+      <div className="flex flex-wrap gap-1.5">
+        {[
+          ["current", "Current", forms.length - archivedCount],
+          ["archived", "Archived", archivedCount],
+        ].map(([key, label, n]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setView(key)}
+            className={`focus-ring rounded-full border px-3 py-1.5 text-sm font-bold transition ${
+              view === key ? "border-brand-navy bg-brand-navy text-white" : "border-brand-sand/60 bg-white text-brand-navy hover:border-brand-sky"
+            }`}
+          >
+            {label} <span className={view === key ? "text-white/70" : "text-brand-taupe"}>{n}</span>
+          </button>
+        ))}
       </div>
 
-      <label className="flex items-center gap-2 text-sm text-brand-navy">
-        <input
-          type="checkbox"
-          checked={showArchived}
-          onChange={(e) => setShowArchived(e.target.checked)}
-          className="h-4 w-4 accent-brand-navy"
-        />
-        Show archived forms
-      </label>
-
-      {error && (
-        <p role="alert" className="text-sm font-semibold text-red-700">
-          {error}
-        </p>
-      )}
+      {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
 
       {loading ? (
         <p className="text-brand-taupe">Loading…</p>
       ) : visible.length === 0 ? (
-        <p className="text-brand-taupe">
-          No forms yet. Click <strong>New Form</strong> to build one.
+        <p className="rounded-2xl border border-dashed border-brand-sand/60 bg-white p-6 text-center text-sm text-brand-taupe">
+          {view === "archived" ? "No archived forms." : <>No forms yet. Click <strong>New form</strong> to build one.</>}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-brand-sand/45 bg-white shadow-sm">
-          <table className="min-w-full text-left text-sm">
-            <thead className="border-b border-brand-sand/40 text-xs uppercase tracking-wide text-brand-taupe">
-              <tr>
-                <th className="px-4 py-3">Form</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Answered</th>
-                <th className="px-4 py-3">Dates</th>
-                <th className="px-4 py-3 text-center">Responses</th>
-                <th className="px-4 py-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-brand-sand/25 text-brand-navy">
-              {visible.map((f) => (
-                <tr key={f.id}>
-                  <td className="px-4 py-3">
-                    <Link
-                      to={`/admin/forms/${f.id}`}
-                      className="font-semibold underline-offset-2 hover:underline"
-                    >
-                      {f.title}
-                                        {f.system_key && (
-                    <span className="ml-2 rounded-full bg-brand-sky/20 px-2 py-0.5 text-xs font-bold text-brand-navy">System form</span>
-                  )}
-                    </Link>
-                    <p className="text-xs text-brand-taupe">
-                                          {f.system_key ? `/${f.slug}` : `/${f.audience === "public" ? "f" : "forms"}/${f.slug}`} ·{" "}
-                      {AUDIENCE[f.audience]}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-bold capitalize ${STATUS_TONE[f.status]}`}
-                    >
-                      {f.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-brand-taupe">
-                    {SCOPE[f.response_scope]}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-brand-taupe">
-                    {f.opens_at || f.closes_at
-                      ? `${formatDate(f.opens_at) || "Now"} – ${formatDate(f.closes_at) || "no end"}`
-                      : "Always open"}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <Link
-                      to={`/admin/forms/${f.id}/responses`}
-                      className="font-semibold underline"
-                    >
-                      {f.response_count}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-2">
-                      {!f.system_key && (
-                        <>
-                          {f.status !== "published" && f.status !== "archived" && (
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              onClick={() => run(() => setAdminFormStatus(f.id, "published"))}
-                            >
-                              {f.status === "closed" ? "Reopen" : "Publish"}
-                            </button>
-                          )}
-                          {f.status === "published" && (
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              onClick={() => run(() => setAdminFormStatus(f.id, "closed"))}
-                            >
-                              Close
-                            </button>
-                          )}
-                        </>
-                      )}
-
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={() => setDuplicating(f)}
-                      >
-                        <Copy size={14} /> Duplicate
-                      </button>
-
-                      {!f.system_key && (
-                        f.status !== "archived" ? (
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            onClick={() => run(() => setAdminFormStatus(f.id, "archived"))}
-                          >
-                            Archive
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            onClick={() => run(() => setAdminFormStatus(f.id, "draft"))}
-                          >
-                            Restore
-                          </button>
-                        )
-                      )}
-
-                      {f.response_count === 0 && !f.system_key && (
-                        <button
-                          type="button"
-                          className="btn-danger"
-                          onClick={() => setDeleting(f)}
-                        >
-                          Delete
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="divide-y divide-brand-sand/30 rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
+          {visible.map((f) => (
+            <li key={f.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2">
+                  <Link to={`/admin/forms/${f.id}`} className="font-extrabold text-brand-navy underline-offset-2 hover:underline">
+                    {f.title}
+                  </Link>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${STATUS_TONE[f.status]}`}>{f.status}</span>
+                  {f.system_key && <span className="rounded-full bg-brand-sky/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-navy">System</span>}
+                </p>
+                <p className="mt-0.5 text-xs text-brand-taupe">
+                  {[
+                    AUDIENCE[f.audience],
+                    f.response_scope !== "public" && SCOPE[f.response_scope],
+                    f.opens_at || f.closes_at ? `${formatDate(f.opens_at) || "Now"} – ${formatDate(f.closes_at) || "no end"}` : "Always open",
+                    f.system_key ? `/${f.slug}` : `/${f.audience === "public" ? "f" : "forms"}/${f.slug}`,
+                  ].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <Link to={`/admin/forms/${f.id}/responses`} className="text-sm font-bold text-brand-navy underline-offset-2 hover:underline">
+                {f.response_count} {f.response_count === 1 ? "response" : "responses"}
+              </Link>
+              <RowMenu
+                items={[
+                  !f.system_key && f.status !== "published" && f.status !== "archived" && {
+                    label: f.status === "closed" ? "Reopen" : "Publish",
+                    onClick: () => run(() => setAdminFormStatus(f.id, "published")),
+                  },
+                  !f.system_key && f.status === "published" && { label: "Close", onClick: () => run(() => setAdminFormStatus(f.id, "closed")) },
+                  { label: "Duplicate", onClick: () => setDuplicating(f) },
+                  !f.system_key && f.status !== "archived" && { label: "Archive", onClick: () => run(() => setAdminFormStatus(f.id, "archived")) },
+                  !f.system_key && f.status === "archived" && { label: "Restore as draft", onClick: () => run(() => setAdminFormStatus(f.id, "draft")) },
+                  f.response_count === 0 && !f.system_key && { label: "Delete", danger: true, onClick: () => setDeleting(f) },
+                ].filter(Boolean)}
+              />
+            </li>
+          ))}
+        </ul>
       )}
       {duplicating && (
-        <DuplicateDialog
-          form={duplicating}
-          onClose={() => setDuplicating(null)}
-          onCreated={(id) => navigate(`/admin/forms/${id}`)}
-        />
+        <DuplicateDialog form={duplicating} onClose={() => setDuplicating(null)} onCreated={(id) => navigate(`/admin/forms/${id}`)} />
       )}
       {deleting && (
         <DeleteDialog
@@ -388,6 +303,56 @@ export default function AdminFormsPage() {
             setDeleting(null);
           }}
         />
+      )}
+    </div>
+  );
+}
+
+// Small "⋯" menu for a row's actions.
+function RowMenu({ items }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    const esc = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  if (items.length === 0) return null;
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label="More actions"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="focus-ring grid h-8 w-8 place-items-center rounded-lg text-brand-navy hover:bg-brand-sand/15"
+      >
+        <MoreHorizontal size={18} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-xl border border-brand-sand/50 bg-white py-1 shadow-lg">
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                item.onClick();
+              }}
+              className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold hover:bg-brand-sand/10 ${item.danger ? "text-[#9f3d39]" : "text-brand-navy"}`}
+            >
+              {item.icon && <item.icon size={14} />}
+              {item.label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

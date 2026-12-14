@@ -6,7 +6,6 @@ import ClassesPage from "./pages/ClassesPage";
 import DashboardPage from "./pages/DashboardPage";
 import ImportantDatesPage from "./pages/ImportantDatesPage";
 import LoginPage from "./pages/LoginPage";
-import PlaceholderPage from "./pages/PlaceholderPage";
 import PaymentsPage from "./pages/PaymentsPage";
 import AnnualProfileReviewPage from "./pages/AnnualProfileReviewPage";
 import DirectoryPage from "./pages/DirectoryPage";
@@ -32,7 +31,6 @@ import AdminHouseholdsPage from "./pages/AdminHouseholdsPage";
 import JoinPage from "./pages/JoinPage";
 import ApplyPage from "./pages/ApplyPage";
 import AdminAdmissionsPage from "./pages/AdminAdmissionsPage";
-import AdminMemberRequestsPage from "./pages/AdminMemberRequestsPage";
 import AdminFormsPage from "./pages/AdminFormsPage";
 import AdminFormEditorPage from "./pages/AdminFormEditorPage";
 import AdminFormResponsesPage from "./pages/AdminFormResponsesPage";
@@ -114,11 +112,7 @@ export default function App() {
         />
         <Route
           path="/admin/member-requests"
-          element={
-            <AdminRoute>
-              <AdminMemberRequestsPage />
-            </AdminRoute>
-          }
+          element={<Navigate to="/admin/households?tab=requests" replace />}
         />
         <Route
           path="/admin/admissions"

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import Papa from "papaparse";
 import {
   loadAnnualMeetingOptions,
@@ -132,29 +131,8 @@ export default function AdminAnnualMeetingPage() {
     !importing;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          to="/admin"
-          className="text-sm font-semibold text-brand-navy underline"
-        >
-          ← Back to Admin
-        </Link>
-        <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-brand-junior">
-          Annual Enrollment
-        </p>
-        <h1 className="brand-title mt-2 text-3xl text-brand-navy">
-          Annual Meeting Attendance
-        </h1>
-        <div className="mt-4">
-          <EnrollmentAdminNav />
-        </div>
-        <p className="mt-2 text-sm text-brand-taupe">
-          Upload a Google Meet attendance report to credit households. In the
-          report's Google Sheet, choose File → Download → Comma-separated values
-          (.csv).
-        </p>
-      </div>
+    <div className="space-y-5">
+      <EnrollmentAdminNav />
 
       {error && (
         <div
@@ -166,7 +144,15 @@ export default function AdminAnnualMeetingPage() {
       )}
 
       {options && (
-        <section className="space-y-4 rounded-2xl border border-brand-sand/45 bg-white p-6 shadow-sm">
+        <section className="space-y-5 rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm sm:p-6">
+          <div>
+            <h2 className="text-lg font-extrabold text-brand-navy">Credit families from a Google Meet attendance report</h2>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-brand-taupe">
+              <li>In the meeting's attendance report (a Google Sheet), choose File → Download → Comma-separated values (.csv).</li>
+              <li>Pick the meeting and the enrollment year below, and upload the file.</li>
+              <li>Import. Each family with a parent who attended long enough gets the annual meeting checked off.</li>
+            </ol>
+          </div>
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="text-sm font-semibold text-brand-navy">
               Meeting
@@ -233,14 +219,12 @@ export default function AdminAnnualMeetingPage() {
             </p>
           )}
 
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={!ready}
-            onClick={handleImport}
-          >
-            {importing ? "Importing…" : "Import Attendance"}
+          <button type="button" className="btn-primary !px-5 !py-2 text-sm" disabled={!ready} onClick={handleImport}>
+            {importing ? "Importing…" : rows.length ? `Import ${rows.length} attendees` : "Import attendance"}
           </button>
+          <p className="text-xs text-brand-taupe">
+            Families who met one-on-one or watched the recording are checked off from Enrollment status → Mark.
+          </p>
         </section>
       )}
 

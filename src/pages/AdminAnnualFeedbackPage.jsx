@@ -4,7 +4,7 @@ import { loadAdminSchoolYearOptions } from "../data/adminMembershipEnrollment";
 import { loadAdminAnnualFeedback } from "../data/adminAnnualFeedback";
 import FeedbackSummaryContent from "../components/admin/FeedbackSummaryContent";
 import { ChevronDown } from "lucide-react";
-import EnrollmentAdminNav from "../components/admin/EnrollmentAdminNav";
+import EnrollmentAdminNav, { YearSelect } from "../components/admin/EnrollmentAdminNav";
 
 const SOURCE_LABELS = {
   portal: "Portal",
@@ -97,37 +97,8 @@ export default function AdminAnnualFeedbackPage() {
   const summary = data?.summary;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link to="/admin" className="text-sm font-semibold text-brand-navy underline">
-          ← Back to Admin
-        </Link>
-        <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-brand-junior">
-          Annual Enrollment
-        </p>
-        <h1 className="brand-title mt-2 text-3xl text-brand-navy">
-          Annual Feedback
-        </h1>
-        <div className="mt-4">
-          <EnrollmentAdminNav />
-        </div>
-      </div>
-
-      <label className="block text-sm font-semibold text-brand-navy">
-        School year
-        <select
-          value={yearId}
-          onChange={(e) => setYearId(e.target.value)}
-          className="mt-1 block rounded-lg border border-brand-sand/60 bg-white px-3 py-2 text-brand-navy"
-        >
-          {years.map((y) => (
-            <option key={y.id} value={y.id}>
-              {y.name}
-              {y.is_current ? " (current)" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="space-y-5">
+      <EnrollmentAdminNav right={years.length > 0 && <YearSelect years={years} value={yearId} onChange={setYearId} />} />
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-5">
@@ -141,28 +112,13 @@ export default function AdminAnnualFeedbackPage() {
 
       {!loading && !error && data && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[
-              ["Households completed", summary?.completions ?? 0],
-              ["Responses with answers", responses.length],
-              [
-                "Completed without linked answers",
-                (summary?.completions ?? 0) - responses.length,
-              ],
-            ].map(([label, value]) => (
-              <div
-                key={label}
-                className="rounded-2xl border border-brand-sand/45 bg-white p-4 shadow-sm"
-              >
-                <p className="text-xs font-bold uppercase tracking-wide text-brand-taupe">
-                  {label}
-                </p>
-                <p className="mt-1 text-2xl font-extrabold text-brand-navy">
-                  {value}
-                </p>
-              </div>
-            ))}
-          </div>
+          <p className="text-sm text-brand-navy">
+            <strong>{summary?.completions ?? 0}</strong> {(summary?.completions ?? 0) === 1 ? "family" : "families"} completed feedback ·{" "}
+            <strong>{responses.length}</strong> with answers here
+            {(summary?.completions ?? 0) - responses.length > 0 && (
+              <span className="text-brand-taupe"> · {(summary?.completions ?? 0) - responses.length} completed without linked answers</span>
+            )}
+          </p>
 
           {data.ai_summary && (
             <section className="rounded-2xl border border-brand-sand/45 bg-white p-6 shadow-sm">
@@ -227,21 +183,22 @@ export default function AdminAnnualFeedbackPage() {
             </section>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setView("question")}
-              className={view === "question" ? "btn-primary" : "btn-secondary"}
-            >
-              By question
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("family")}
-              className={view === "family" ? "btn-primary" : "btn-secondary"}
-            >
-              By family
-            </button>
+          <div role="tablist" className="inline-flex rounded-xl border border-brand-sand/50 bg-white p-1">
+            {[
+              ["question", "By question"],
+              ["family", "By family"],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={view === key}
+                onClick={() => setView(key)}
+                className={`focus-ring rounded-lg px-3 py-1.5 text-sm font-bold transition ${view === key ? "bg-brand-navy text-white" : "text-brand-navy hover:bg-brand-sand/15"}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {responses.length === 0 ? (

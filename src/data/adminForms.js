@@ -17,6 +17,10 @@ export const duplicateAdminForm = (formId, slug, title) =>
 export const loadAdminFormResponses = (formId) =>
   rpc("get_admin_form_responses", { p_form_id: formId }).then((d) => d ?? []);
 
+// Member forms: families / people / students in the audience with no response yet.
+export const loadAdminFormNonresponders = (formId) =>
+  rpc("get_admin_form_nonresponders", { p_form_id: formId }).then((d) => d ?? []);
+
 export async function loadRoleOptions() {
   const { data, error } = await supabase.from("roles").select("id, name").order("name");
   return error ? [] : data ?? [];
