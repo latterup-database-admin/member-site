@@ -18,7 +18,6 @@ import {
   previewDashboardData,
 } from "../data/dashboard";
 import EnrollmentCard from "../components/dashboard/EnrollmentCard";
-import FormsCard from "../components/dashboard/FormsCard";
 import ImportantLinks from "../components/dashboard/ImportantLinks";
 
 export default function DashboardPage() {

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 
 const AuthContext = createContext(null);
@@ -36,8 +36,12 @@ export function AuthProvider({ children }) {
   );
   const [loading, setLoading] = useState(!isDevPreview);
   const [error, setError] = useState(null);
+  // Who the portal is currently loaded for, so background token refreshes don't reload everything.
+  const loadedUserId = useRef(null);
 
   async function loadPortalContext(activeSession) {
+    loadedUserId.current = activeSession?.user?.id ?? null;
+
     if (isDevPreview) {
       setPortalContext(devPortalContext);
       setLoading(false);
@@ -89,9 +93,15 @@ export function AuthProvider({ children }) {
       loadPortalContext(data.session);
     });
 
+    // Supabase also fires this when you come back to the tab (token refresh / session check).
+    // Only reload the portal when the signed-in person actually changes or signs out;
+    // otherwise just keep the fresh session, so pages aren't torn down and reloaded.
     const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => {
+      (event, nextSession) => {
         setSession(nextSession);
+        if (event === "INITIAL_SESSION") return; // getSession() above handles the first load
+        const nextUserId = nextSession?.user?.id ?? null;
+        if (nextUserId && nextUserId === loadedUserId.current) return;
         loadPortalContext(nextSession);
       },
     );

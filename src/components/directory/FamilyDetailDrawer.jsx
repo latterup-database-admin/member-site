@@ -1,8 +1,10 @@
 import { useEffect } from "react";
-import { Mail, MapPin, Phone, X } from "lucide-react";
+import { Cake, Mail, MapPin, Phone, X } from "lucide-react";
 
 import { MemberAvatar } from "./FamilyCard";
 import { formatPhone } from "../../data/directory";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export default function FamilyDetailDrawer({ household, open, onClose }) {
   useEffect(() => {
@@ -70,7 +72,7 @@ export default function FamilyDetailDrawer({ household, open, onClose }) {
   );
 }
 
-function Group({ title, children }) {
+export function Group({ title, children }) {
   return (
     <section>
       <h3 className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-taupe">{title}</h3>
@@ -79,7 +81,7 @@ function Group({ title, children }) {
   );
 }
 
-function MemberRow({ member }) {
+export function MemberRow({ member }) {
   const teaching = member.teaching ?? [];
   const positions = member.servicePositions ?? [];
 
@@ -90,8 +92,15 @@ function MemberRow({ member }) {
         <p className="flex flex-wrap items-center gap-2">
           <span className="font-extrabold text-brand-navy">{member.displayName}</span>
           <TypeBadge type={member.memberType} />
+          {member.age != null && <span className="text-xs font-semibold text-brand-taupe">Age {member.age}</span>}
           {member.isBringAFriend && <span className="text-xs font-semibold text-brand-gold">Bring A Friend</span>}
         </p>
+
+        {member.birthdayMonth && member.birthdayDay && (
+          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-brand-taupe">
+            <Cake size={14} /> Birthday {MONTHS[member.birthdayMonth - 1]} {member.birthdayDay}
+          </p>
+        )}
 
         {(member.workspaceEmail || member.phone) && (
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">

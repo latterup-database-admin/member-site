@@ -5,7 +5,6 @@ import {
   BookOpen,
   CalendarDays,
   CreditCard,
-  FileText,
   HandHeart,
   Home,
   GraduationCap,
@@ -13,14 +12,13 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  UserRound,
-  Users,
   X,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { usePermissions } from "../contexts/PermissionContext";
 import { loadMyTeacherClasses } from "../data/teacherClasses";
 import { loadMyClassProposals } from "../data/classProposals";
+import TopBarUser from "./TopBarUser";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: Home },
@@ -133,20 +131,7 @@ export default function AppShell() {
             <Bell size={20} />
           </button>
 
-          <div className="hidden items-center gap-2 sm:flex">
-            <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-sky/25 text-brand-navy">
-              <UserRound size={18} />
-            </div>
-            <div className="leading-tight">
-              <p className="text-sm font-bold text-brand-navy">{name}</p>
-              <button
-                onClick={signOut}
-                className="focus-ring text-xs font-semibold text-brand-taupe hover:text-brand-navy"
-              >
-                Sign out
-              </button>
-            </div>
-          </div>
+          <TopBarUser />
         </div>
       </header>
 

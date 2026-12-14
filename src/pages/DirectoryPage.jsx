@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Users } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 
 import DirectoryFilters from "../components/directory/DirectoryFilters";
 import FamilyCard from "../components/directory/FamilyCard";
@@ -10,7 +11,8 @@ export default function DirectoryPage() {
   const [households, setHouseholds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [search, setSearch] = useState("");
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(() => params.get("search") ?? ""); // e.g. /directory?search=Cardon
   const [audience, setAudience] = useState("all");
   const [state, setState] = useState("all");
   const [selectedHousehold, setSelectedHousehold] = useState(null);

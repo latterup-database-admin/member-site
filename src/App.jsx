@@ -41,6 +41,7 @@ import FormFillPage from "./pages/FormFillPage";
 import PublicFormPage from "./pages/PublicFormPage";
 import ClassPlannerPage from "./pages/ClassPlannerPage";
 import SchedulePrintPage from "./pages/SchedulePrintPage";
+import AccountPage from "./pages/AccountPage";
 
 function ProtectedShell() {
   return (
@@ -226,15 +227,7 @@ export default function App() {
           }
         />
         <Route path="/directory" element={<DirectoryPage />} />
-        <Route
-          path="/account"
-          element={
-            <PlaceholderPage
-              title="Account & Family"
-              description="Manage household details, member preferences, and directory privacy settings."
-            />
-          }
-        />
+        <Route path="/account" element={<AccountPage />} />
         <Route path="/forms" element={<FormsPage />} />
         <Route path="/forms/:slug" element={<FormFillPage />} />
       </Route>

@@ -64,6 +64,11 @@ function normalizeMember(row) {
     phone: row.phone ?? null,
     profilePhotoUrl: row.profile_photo_url ?? null,
 
+    // Adults: birthday month/day if they entered it. Children: age only (never a birth date).
+    birthdayMonth: row.birthday_month ?? null,
+    birthdayDay: row.birthday_day ?? null,
+    age: row.age ?? null,
+
     relationshipType: row.relationship_type ?? null,
     isGuardian: Boolean(row.is_guardian),
 

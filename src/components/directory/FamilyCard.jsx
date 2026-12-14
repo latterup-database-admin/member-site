@@ -65,12 +65,13 @@ function StudentChip({ member }) {
   const isJunior = member.memberType === "junior";
   return (
     <span
-      title={`${member.displayName} · ${isJunior ? "Junior" : "Youth"}${member.isBringAFriend ? " · Bring A Friend" : ""}`}
+      title={`${member.displayName} · ${isJunior ? "Junior" : "Youth"}${member.age != null ? ` · age ${member.age}` : ""}${member.isBringAFriend ? " · Bring A Friend" : ""}`}
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
         isJunior ? "bg-brand-junior/15 text-[#9f3d39]" : "bg-brand-sky/20 text-brand-navy"
       }`}
     >
       {member.preferredName || member.firstName || member.displayName}
+      {member.age != null && <span className="font-semibold opacity-70">· {member.age}</span>}
       {member.isBringAFriend && <span className="text-brand-gold">★</span>}
     </span>
   );
