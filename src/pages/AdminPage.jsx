@@ -59,6 +59,7 @@ const GROUPS = [
     title: "Settings",
     cards: [
       { key: "settings", title: "School Year & Settings", description: "Dates, deadlines, sessions and system settings.", permission: "admin.settings.view", icon: Settings, to: "/admin/school-year-settings" },
+      { key: "access", title: "Admin Access", description: "Who can do what in admin: roles from contributions, and roles given by hand.", permission: "admin.access.view", icon: KeyRound, to: "/admin/access" },
     ],
   },
   {
@@ -68,7 +69,6 @@ const GROUPS = [
       { key: "finance", title: "Finance", description: "Charges, payments, balances and financial exceptions.", permission: "admin.finance.view", icon: CreditCard },
       { key: "google", title: "Google & Provisioning", description: "Workspace accounts, Classroom setup and roster sync.", permission: "admin.google.view", icon: Workflow },
       { key: "audit", title: "Audit & Exceptions", description: "Failed syncs, data issues and the change history.", permission: "admin.audit.view", icon: Activity },
-      { key: "access", title: "Admin Access", description: "Admin roles, permissions and who has them.", permission: "admin.access.view", icon: KeyRound },
     ],
   },
 ];

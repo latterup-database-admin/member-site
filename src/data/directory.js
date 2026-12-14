@@ -24,6 +24,12 @@ function normalizeHousehold(row) {
       state: row.location?.state ?? "",
     },
 
+    // Map pin: exact address when the family shares it, otherwise the center of their ZIP area.
+    map:
+      row.map && row.map.lat != null && row.map.lng != null
+        ? { lat: Number(row.map.lat), lng: Number(row.map.lng), precision: row.map.precision ?? "zip" }
+        : null,
+
     address: row.address
       ? {
           streetAddress: row.address.street_address ?? "",

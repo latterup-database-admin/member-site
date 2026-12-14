@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Users } from "lucide-react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { LayoutGrid, Map as MapIcon, Users } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 import DirectoryFilters from "../components/directory/DirectoryFilters";
@@ -7,11 +7,25 @@ import FamilyCard from "../components/directory/FamilyCard";
 import FamilyDetailDrawer from "../components/directory/FamilyDetailDrawer";
 import { householdAudience, loadMemberDirectory } from "../data/directory";
 
+// The map (and its library) only loads when someone opens the Map view.
+const DirectoryMap = lazy(() => import("../components/directory/DirectoryMap"));
+
 export default function DirectoryPage() {
   const [households, setHouseholds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "map" ? "map" : "cards";
+  const setView = (v) =>
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old);
+        if (v === "map") next.set("view", "map");
+        else next.delete("view");
+        return next;
+      },
+      { replace: true },
+    );
   const [search, setSearch] = useState(() => params.get("search") ?? ""); // e.g. /directory?search=Cardon
   const [audience, setAudience] = useState("all");
   const [state, setState] = useState("all");
@@ -71,7 +85,8 @@ export default function DirectoryPage() {
 
   return (
     <div className="space-y-5">
-      <header>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
         <h1 className="brand-title text-3xl text-brand-navy">Member Directory</h1>
         <p className="mt-1 text-sm text-brand-taupe">
           {loading || loadError
@@ -80,6 +95,26 @@ export default function DirectoryPage() {
               ? `${filteredHouseholds.length} of ${households.length} families`
               : `${households.length} Latter UP families`}
         </p>
+        </div>
+        <div role="tablist" aria-label="Directory view" className="inline-flex rounded-xl border border-brand-sand/50 bg-white p-1">
+          {[
+            ["cards", "Cards", LayoutGrid],
+            ["map", "Map", MapIcon],
+          ].map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={view === key}
+              onClick={() => setView(key)}
+              className={`focus-ring inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition ${
+                view === key ? "bg-brand-navy text-white" : "text-brand-navy hover:bg-brand-sand/15"
+              }`}
+            >
+              <Icon size={15} /> {label}
+            </button>
+          ))}
+        </div>
       </header>
 
       <DirectoryFilters
@@ -110,7 +145,22 @@ export default function DirectoryPage() {
         </div>
       )}
 
-      {!loading && !loadError && filteredHouseholds.length > 0 && (
+      {!loading && !loadError && filteredHouseholds.length > 0 && view === "map" && (
+        <div className="space-y-2">
+          <Suspense fallback={<div className="h-[65vh] min-h-[420px] animate-pulse rounded-2xl bg-brand-sand/15" />}>
+            <DirectoryMap households={filteredHouseholds} onOpen={setSelectedHousehold} />
+          </Suspense>
+          <p className="text-xs text-brand-taupe">
+            Pins sit on a family's address when they share it in the directory, otherwise on their ZIP area.
+            {(() => {
+              const missing = filteredHouseholds.filter((h) => !h.map).length;
+              return missing > 0 ? ` ${missing} ${missing === 1 ? "family isn't" : "families aren't"} on the map (no ZIP code on file).` : "";
+            })()}
+          </p>
+        </div>
+      )}
+
+      {!loading && !loadError && filteredHouseholds.length > 0 && view === "cards" && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filteredHouseholds.map((household) => (
             <FamilyCard key={household.id} household={household} onOpen={setSelectedHousehold} />
