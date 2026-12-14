@@ -17,6 +17,7 @@ import {
   periodLabel,
   previewClassCatalog,
 } from "../data/classes";
+import { loadPublicClassCatalog } from "../data/publicCatalog";
 
 const initialFilters = {
   search: "",
@@ -27,8 +28,10 @@ const initialFilters = {
   availability: "all",
 };
 
-export default function ClassesPage() {
-  const { isDevPreview } = useAuth();
+// publicMode: the version shown on latterup.org (see PublicCatalogPage).
+export default function ClassesPage({ publicMode = false }) {
+  const auth = useAuth();
+  const isDevPreview = !publicMode && auth.isDevPreview;
 
   const [catalog, setCatalog] = useState(
     isDevPreview ? previewClassCatalog : null,
@@ -50,7 +53,7 @@ export default function ClassesPage() {
     let active = true;
     setLoading(true);
 
-    loadClassCatalog()
+    (publicMode ? loadPublicClassCatalog() : loadClassCatalog())
       .then((data) => {
         if (!active) return;
 
@@ -77,7 +80,7 @@ export default function ClassesPage() {
     return () => {
       active = false;
     };
-  }, [isDevPreview]);
+  }, [isDevPreview, publicMode]);
 
   const offerings = catalog?.offerings ?? [];
 
@@ -248,15 +251,16 @@ export default function ClassesPage() {
             </h1>
 
             <p className="mt-2 max-w-2xl text-sm font-medium text-white/75">
-              Browse Junior and Youth classes, compare sessions and schedules,
-              and review class details before registration.
+              {publicMode
+                ? "Browse this year's Junior and Youth classes, taught by Latter UP parents and mentors."
+                : "Browse Junior and Youth classes, compare sessions and schedules, and review class details before registration."}
             </p>
-            <Link
+            {!publicMode && <Link
               to="/my-classes?propose=1"
               className="mt-3 inline-flex items-center gap-2 rounded-xl border border-white/40 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/10"
             >
               Want to teach? Propose a class
-            </Link>
+            </Link>}
           </div>
 
           <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3">
@@ -281,6 +285,7 @@ export default function ClassesPage() {
         options={options}
         onChange={updateFilter}
         onReset={() => setFilters(initialFilters)}
+        publicMode={publicMode}
       />
 
       <div className="flex justify-end">
@@ -349,6 +354,7 @@ export default function ClassesPage() {
               key={offering.id}
               offering={offering}
               onOpen={setSelectedOffering}
+              publicMode={publicMode}
             />
           ))}
         </div>
@@ -357,6 +363,8 @@ export default function ClassesPage() {
       <ClassDetailDrawer
         offering={selectedOffering}
         onClose={() => setSelectedOffering(null)}
+        publicMode={publicMode}
+        joinUrl={publicMode ? `${window.location.origin}/join` : undefined}
       />
     </div>
   );

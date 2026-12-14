@@ -24,7 +24,8 @@ const TYPE_STYLES = {
   Enrichment: "bg-brand-gold/20 text-brand-navy ring-1 ring-brand-gold/35",
 };
 
-export default function ClassDetailDrawer({ offering, onClose }) {
+// publicMode (latterup.org): no seats, no teacher change, and a "learn about joining" link instead of Plan/Register.
+export default function ClassDetailDrawer({ offering, onClose, publicMode = false, joinUrl = "/join" }) {
   const offerings = useMemo(() => {
     if (!offering) return [];
     return offering.offerings?.length ? offering.offerings : [offering];
@@ -106,9 +107,11 @@ export default function ClassDetailDrawer({ offering, onClose }) {
                     }`}
                   >
                     <span className="block font-extrabold">{sessionName(item, offerings)}</span>
-                    <span className={`block font-semibold ${active ? "text-white/80" : item.isFull ? "text-[#9f3d39]" : "text-brand-taupe"}`}>
-                      {seatsText(item)}
-                    </span>
+                    {!publicMode && (
+                      <span className={`block font-semibold ${active ? "text-white/80" : item.isFull ? "text-[#9f3d39]" : "text-brand-taupe"}`}>
+                        {seatsText(item)}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -120,7 +123,7 @@ export default function ClassDetailDrawer({ offering, onClose }) {
             <dl className="grid gap-x-6 gap-y-3 rounded-2xl border border-brand-sand/40 bg-stone-50 p-4 text-sm sm:grid-cols-2">
               <Fact label="Teacher">
                 {teacherNames}
-                {hasPermission("admin.classes.approve") && (
+                {!publicMode && hasPermission("admin.classes.approve") && (
                   <button type="button" onClick={() => setChangingTeacher(true)} className="ml-2 text-xs font-bold text-brand-navy underline">
                     Change
                   </button>
@@ -137,7 +140,7 @@ export default function ClassDetailDrawer({ offering, onClose }) {
                 {priceText(selected)}
                 {funded && <span className="block text-xs font-semibold text-brand-taupe">State-funded: {funded}</span>}
               </Fact>
-              <Fact label="Seats">{seatsText(selected, true)}</Fact>
+              {!publicMode && <Fact label="Seats">{seatsText(selected, true)}</Fact>}
             </dl>
           )}
 
@@ -164,7 +167,16 @@ export default function ClassDetailDrawer({ offering, onClose }) {
         </div>
 
         <div className="px-6">
-          <ClassActionButton course={offering} offerings={offerings} />
+          {publicMode ? (
+            <div className="mb-6 rounded-2xl border border-brand-gold/40 bg-brand-gold/10 p-4 text-sm text-brand-navy">
+              <p className="font-extrabold">Classes are open to Latter UP member families.</p>
+              <a href={joinUrl} target="_blank" rel="noopener" className="mt-2 inline-flex rounded-lg bg-brand-navy px-4 py-2 font-bold text-white hover:bg-brand-navy/90">
+                Learn about joining
+              </a>
+            </div>
+          ) : (
+            <ClassActionButton course={offering} offerings={offerings} />
+          )}
         </div>
       </aside>
 

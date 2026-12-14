@@ -9,6 +9,7 @@ export default function ClassCatalogFilters({
   options,
   onChange,
   onReset,
+  publicMode = false,
 }) {
   return (
     <section className="rounded-2xl border border-brand-sand/45 bg-white p-4 shadow-sm sm:p-5">
@@ -110,7 +111,7 @@ export default function ClassCatalogFilters({
           ]}
         />
 
-        <FilterSelect
+        {!publicMode && <FilterSelect
           label="Availability"
           value={filters.availability}
           onChange={(value) =>
@@ -121,7 +122,7 @@ export default function ClassCatalogFilters({
             ["open", "Seats available"],
             ["waitlist", "Full / waitlist"],
           ]}
-        />
+        />}
       </div>
     </section>
   );

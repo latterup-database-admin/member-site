@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
   ChevronRight,
-  ClipboardCheck,
   Loader2,
   Pencil,
   Plus,
@@ -88,6 +87,9 @@ function RegistrationWorkspace({
   const [waitlistActionError, setWaitlistActionError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteSaving, setDeleteSaving] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = ["periods", "exceptions", "waitlists", "funded"].includes(searchParams.get("tab")) ? searchParams.get("tab") : "periods";
+  const changeTab = (key) => setSearchParams(key === "periods" ? {} : { tab: key }, { replace: true });
 
   async function refresh() {
     setLoading(true);
@@ -349,271 +351,152 @@ function RegistrationWorkspace({
     );
   }
 
+  const pendingExceptions = exceptions.filter((r) => r.status === "pending").length;
+  const openPeriod = periods.find((p) => periodState(p) === "Open now");
+  const TABS = [
+    { key: "periods", label: "Periods", badge: openPeriod ? "Open now" : null },
+    { key: "exceptions", label: "Exceptions", badge: pendingExceptions || null },
+    { key: "waitlists", label: "Waitlists", badge: waitlists.length || null },
+    { key: "funded", label: "State-funded" },
+  ];
+
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <header>
           <ReturnLink />
-
-          <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-gold/15 text-brand-gold">
-                <ClipboardCheck size={22} />
-              </div>
-
-              <div>
-                <h1 className="brand-title text-3xl text-brand-navy">
-                  Registration
-                </h1>
-                <p className="mt-1 max-w-3xl text-sm leading-relaxed text-brand-taupe">
-                  Review registration periods, eligibility exceptions, and
-                  active class waitlists for{" "}
-                  <span className="font-bold text-brand-navy">
-                    {overview?.school_year?.name || "the current school year"}
-                  </span>
-                  .
-                </p>
-              </div>
-            </div>
-
-            {canManage && (
-              <button
-                type="button"
-                onClick={openNewWindow}
-                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-              >
-                <Plus size={16} />
-                Add Registration Period
-              </button>
-            )}
-          </div>
+          <h1 className="brand-title mt-3 text-3xl text-brand-navy">Registration</h1>
+          <p className="mt-1 text-sm text-brand-taupe">
+            {overview?.school_year?.name || "Current school year"}
+            {openPeriod ? ` · ${openPeriod.label || "Registration"} is open now` : ""}
+          </p>
         </header>
 
+        <nav role="tablist" aria-label="Registration sections" className="flex flex-wrap gap-1 border-b border-brand-sand/40">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
+              onClick={() => changeTab(t.key)}
+              className={`focus-ring -mb-px inline-flex items-center gap-2 rounded-t-xl border-b-2 px-4 py-2.5 text-sm font-extrabold transition ${
+                tab === t.key ? "border-brand-navy text-brand-navy" : "border-transparent text-brand-taupe hover:text-brand-navy"
+              }`}
+            >
+              {t.label}
+              {t.badge != null && (
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                  t.key === "periods" ? "bg-green-100 text-green-800" : t.key === "exceptions" ? "bg-brand-gold/25 text-brand-navy" : "bg-brand-sand/25 text-brand-navy"
+                }`}>
+                  {t.badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+
         {error && (
-          <div className="rounded-xl border border-brand-junior/30 bg-white px-4 py-3 text-sm text-brand-navy">
-            {error}
+          <div className="rounded-xl border border-brand-junior/30 bg-white px-4 py-3 text-sm text-brand-navy">{error}</div>
+        )}
+
+        {tab === "periods" && (
+          <div className="space-y-6">
+            <section>
+              <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                <p className="max-w-3xl text-sm text-brand-taupe">
+                  Each period covers Junior and Youth. <strong>All classes</strong> opens every class for the year;{" "}
+                  <strong>Spring classes</strong> opens spring classes plus the year-long classes turned on below.
+                </p>
+                {canManage && (
+                  <button type="button" onClick={openNewWindow} className="btn-primary inline-flex items-center gap-1.5 !px-4 !py-2 text-sm">
+                    <Plus size={15} /> Add period
+                  </button>
+                )}
+              </div>
+
+              {periods.length === 0 ? (
+                <div className="flex items-start gap-3 rounded-2xl border border-dashed border-brand-sand/60 bg-brand-sand/5 p-5">
+                  <CalendarClock size={20} className="mt-0.5 shrink-0 text-brand-gold" />
+                  <p className="text-sm text-brand-taupe">
+                    No registration periods yet. Add the late spring/summer period (All classes) and the fall/winter period (Spring classes).
+                  </p>
+                </div>
+              ) : (
+                <ul className="divide-y divide-brand-sand/30 rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
+                  {periods.map((period) => {
+                    const state = periodState(period);
+                    return (
+                      <li key={period.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="flex flex-wrap items-center gap-2">
+                            <span className="font-extrabold text-brand-navy">{period.label || "Registration"}</span>
+                            <Pill tone={period.scope === "spring" ? "sky" : "sand"}>{period.scope === "spring" ? "Spring classes" : "All classes"}</Pill>
+                            <Pill tone={state === "Open now" ? "green" : state === "Upcoming" ? "gold" : "gray"}>{state}</Pill>
+                          </p>
+                          <p className="mt-0.5 text-xs text-brand-taupe">
+                            {formatDateTime(period.opens_at)} → {period.closes_at ? formatDateTime(period.closes_at) : "no automatic close"}
+                          </p>
+                        </div>
+                        {canManage && (
+                          <div className="flex items-center gap-1">
+                            <button type="button" onClick={() => openEditWindow(period)} className="btn-icon" aria-label="Edit registration period">
+                              <Pencil size={16} />
+                            </button>
+                            <button type="button" onClick={() => handleDelete(period)} className="btn-icon-danger" aria-label="Delete registration period">
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <SpringRegistrationClasses canManage={canManage} />
           </div>
         )}
 
-        <section>
-          <div className="mb-3">
-            <h2 className="text-lg font-extrabold text-brand-navy">
-              Registration periods
-            </h2>
-            <p className="mt-1 text-sm text-brand-taupe">
-              Each period applies to both Junior and Youth.{" "}
-              <strong>All classes</strong> opens every class for the year;{" "}
-              <strong>Spring classes</strong> opens spring classes plus the
-              year-long classes turned on below.
-            </p>
-          </div>
+        {tab === "exceptions" && (
+          <EligibilityExceptions
+            exceptions={exceptions}
+            canApprove={canApproveExceptions}
+            actionId={exceptionActionId}
+            actionError={exceptionActionError}
+            onReview={handleExceptionReview}
+          />
+        )}
 
-          {periods.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-brand-sand/60 bg-brand-sand/5 p-6">
-              <div className="flex items-start gap-3">
-                <CalendarClock
-                  size={22}
-                  className="mt-0.5 shrink-0 text-brand-gold"
-                />
-                <div>
-                  <h3 className="font-extrabold text-brand-navy">
-                    No registration periods yet
-                  </h3>
-                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-brand-taupe">
-                    Add the late spring/summer period (All classes) and the
-                    fall/winter period (Spring classes).
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="divide-y divide-brand-sand/30 rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
-              {periods.map((period) => {
-                const now = Date.now();
-                const opens = new Date(period.opens_at).getTime();
-                const closes = period.closes_at
-                  ? new Date(period.closes_at).getTime()
-                  : null;
-                const state =
-                  now < opens
-                    ? "Upcoming"
-                    : closes && now > closes
-                      ? "Closed"
-                      : "Open now";
-                return (
-                  <div
-                    key={period.id}
-                    className="flex flex-wrap items-start justify-between gap-4 p-5"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-extrabold text-brand-navy">
-                          {period.label || "Registration"}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                            period.scope === "spring"
-                              ? "bg-brand-sky/30 text-brand-navy"
-                              : "bg-brand-sand/30 text-brand-navy"
-                          }`}
-                        >
-                          {period.scope === "spring"
-                            ? "Spring classes"
-                            : "All classes"}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                            state === "Open now"
-                              ? "bg-green-100 text-green-800"
-                              : state === "Upcoming"
-                                ? "bg-brand-gold/25 text-brand-navy"
-                                : "bg-stone-100 text-brand-taupe"
-                          }`}
-                        >
-                          {state}
-                        </span>
-                      </div>
-                      <div className="mt-1 text-sm leading-relaxed text-brand-taupe">
-                        Opens {formatDateTime(period.opens_at)} ·{" "}
-                        {period.closes_at
-                          ? `Closes ${formatDateTime(period.closes_at)}`
-                          : "No automatic close"}
-                      </div>
-                    </div>
-                    {canManage && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEditWindow(period)}
-                          className="btn-icon"
-                          aria-label="Edit registration period"
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(period)}
-                          className="btn-icon-danger"
-                          aria-label="Delete registration period"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+        {tab === "waitlists" && (
+          <Waitlists
+            rows={waitlists}
+            canManage={canManageWaitlist}
+            actionId={waitlistActionId}
+            actionError={waitlistActionError}
+            onAdmit={handleWaitlistAdmission}
+          />
+        )}
 
-        <SpringRegistrationClasses canManage={canManage} />
-
-        <EligibilityExceptions
-          exceptions={exceptions}
-          canApprove={canApproveExceptions}
-          actionId={exceptionActionId}
-          actionError={exceptionActionError}
-          onReview={handleExceptionReview}
-        />
-
-        <section>
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-extrabold text-brand-navy">
-                Waitlists
-              </h2>
-              <p className="mt-1 text-sm text-brand-taupe">
-                Active waiting and offered entries for the current school year.
-                Admin can admit a student on a teacher's behalf.
-              </p>
-            </div>
-            <span className="rounded-full bg-brand-sand/10 px-3 py-1 text-xs font-extrabold text-brand-taupe">
-              {waitlists.length} active
-            </span>
-          </div>
-
-          {waitlistActionError && (
-            <div className="mb-3 rounded-xl border border-brand-junior/30 bg-brand-junior/5 px-4 py-3 text-sm text-brand-navy">
-              {waitlistActionError}
-            </div>
-          )}
-
-          {waitlists.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-brand-sand/60 bg-brand-sand/5 p-5">
-              <div className="flex items-start gap-3">
-                <CheckCircle2 size={19} className="mt-0.5 text-brand-gold" />
-                <div>
-                  <div className="font-extrabold text-brand-navy">
-                    No active waitlist entries
-                  </div>
-                  <div className="mt-1 text-sm text-brand-taupe">
-                    Students who join a class waitlist will appear here
-                    automatically.
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {waitlists.map((row) => (
-                <AdminWaitlistRow
-                  key={row.waitlist_entry_id}
-                  row={row}
-                  canManage={canManageWaitlist}
-                  loading={waitlistActionId === row.waitlist_entry_id}
-                  onAdmit={handleWaitlistAdmission}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-        <StateFundedStudents
-          schoolYearId={overview?.school_year?.id}
-          canManage={canManage}
-        />
+        {tab === "funded" && <StateFundedStudents schoolYearId={overview?.school_year?.id} canManage={canManage} />}
       </div>
 
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-navy/25 px-4 backdrop-blur-[1px]">
-          <button
-            type="button"
-            aria-label="Cancel delete registration window"
-            className="absolute inset-0"
-            onClick={() => !deleteSaving && setDeleteTarget(null)}
-          />
+          <button type="button" aria-label="Cancel" className="absolute inset-0" onClick={() => !deleteSaving && setDeleteTarget(null)} />
           <div className="relative z-10 w-full max-w-md rounded-2xl border border-brand-sand/40 bg-white p-5 shadow-2xl">
-            <div className="text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
-              Confirm deletion
-            </div>
-            <h3 className="brand-title mt-1 text-xl text-brand-navy">
-              Delete registration window?
-            </h3>
-            <p className="mt-3 text-sm leading-relaxed text-brand-taupe">
-              Delete{" "}
-              <span className="font-bold text-brand-navy">
-                {deleteTarget.label || "this registration window"}
-              </span>
-              ? This removes the configured window but does not change
-              contribution eligibility or existing enrollments.
+            <h3 className="brand-title text-xl text-brand-navy">Delete {deleteTarget.label || "this registration period"}?</h3>
+            <p className="mt-2 text-sm leading-relaxed text-brand-taupe">
+              This removes the period for Junior and Youth. Existing enrollments aren't changed.
             </p>
             <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                disabled={deleteSaving}
-                className="focus-ring rounded-xl border border-brand-sand/45 bg-white px-4 py-2 text-sm font-extrabold text-brand-navy disabled:opacity-50"
-              >
+              <button type="button" onClick={() => setDeleteTarget(null)} disabled={deleteSaving} className="focus-ring rounded-xl border border-brand-sand/45 bg-white px-4 py-2 text-sm font-extrabold text-brand-navy disabled:opacity-50">
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={confirmDelete}
-                disabled={deleteSaving}
-                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#9f3d39] px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
-              >
+              <button type="button" onClick={confirmDelete} disabled={deleteSaving} className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#9f3d39] px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50">
                 {deleteSaving && <Loader2 size={15} className="animate-spin" />}
-                Delete window
+                Delete period
               </button>
             </div>
           </div>
@@ -635,6 +518,24 @@ function RegistrationWorkspace({
       )}
     </>
   );
+}
+
+function periodState(period) {
+  const now = Date.now();
+  const opens = new Date(period.opens_at).getTime();
+  const closes = period.closes_at ? new Date(period.closes_at).getTime() : null;
+  return now < opens ? "Upcoming" : closes && now > closes ? "Closed" : "Open now";
+}
+
+function Pill({ tone, children }) {
+  const tones = {
+    sky: "bg-brand-sky/30 text-brand-navy",
+    sand: "bg-brand-sand/30 text-brand-navy",
+    green: "bg-green-100 text-green-800",
+    gold: "bg-brand-gold/25 text-brand-navy",
+    gray: "bg-stone-100 text-brand-taupe",
+  };
+  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${tones[tone]}`}>{children}</span>;
 }
 
 function WindowDrawer({
@@ -660,10 +561,10 @@ function WindowDrawer({
           <div className="flex items-start justify-between gap-4 border-b border-brand-sand/30 px-6 py-5">
             <div>
               <div className="text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
-                Registration Window
+                Registration period
               </div>
               <h2 className="brand-title mt-1 text-2xl text-brand-navy">
-                {editing ? "Edit Window" : "Add Window"}
+                {editing ? "Edit period" : "Add period"}
               </h2>
             </div>
 
@@ -745,8 +646,7 @@ function WindowDrawer({
             )}
 
             <div className="rounded-xl border border-brand-sand/30 bg-brand-sand/5 p-4 text-xs leading-relaxed text-brand-taupe">
-              This window applies to both Junior and Youth registration. Saving
-              it does not change contribution eligibility or program rules.
+              Applies to both Junior and Youth registration.
             </div>
           </div>
 
@@ -766,7 +666,7 @@ function WindowDrawer({
               className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-extrabold text-white shadow-sm disabled:opacity-50"
             >
               {saving && <Loader2 size={15} className="animate-spin" />}
-              {editing ? "Save Changes" : "Add Window"}
+              {editing ? "Save" : "Add period"}
             </button>
           </div>
         </form>
@@ -796,167 +696,166 @@ function ReturnLink() {
       className="focus-ring inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-brand-taupe hover:text-brand-navy"
     >
       <ArrowLeft size={14} />
-      Return to Admin Overview
+      Admin
     </Link>
   );
 }
 
-function AdminWaitlistRow({ row, canManage, loading, onAdmit }) {
-  const [expanded, setExpanded] = useState(false);
-  const [reason, setReason] = useState("");
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const isFull = Boolean(row.is_full);
+// ---------- Waitlists ----------
+// Grouped by class session, in line order. Admins can admit a student on a teacher's behalf.
 
-  function prepareAdmission() {
-    if (!canManage) return;
-    if (isFull && !reason.trim()) return;
-    setConfirmOpen(true);
-  }
+function Waitlists({ rows, canManage, actionId, actionError, onAdmit }) {
+  const [search, setSearch] = useState("");
+  const [admitting, setAdmitting] = useState(null);
 
-  async function confirmAdmission() {
-    await onAdmit(row, isFull, reason.trim());
-    setConfirmOpen(false);
-    setExpanded(false);
-    setReason("");
+  const groups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const map = new Map();
+    for (const r of rows) {
+      if (q && ![r.student_name, r.household_name, r.course_title, r.teacher_names].some((v) => String(v ?? "").toLowerCase().includes(q))) continue;
+      if (!map.has(r.class_offering_id)) map.set(r.class_offering_id, { ...r, entries: [] });
+      map.get(r.class_offering_id).entries.push(r);
+    }
+    return [...map.values()];
+  }, [rows, search]);
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex items-start gap-3 rounded-2xl border border-dashed border-brand-sand/60 bg-brand-sand/5 p-5">
+        <CheckCircle2 size={19} className="mt-0.5 shrink-0 text-brand-gold" />
+        <p className="text-sm text-brand-taupe">No one is on a waitlist right now. Students who join one appear here automatically.</p>
+      </div>
+    );
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-brand-sand/35 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-extrabold text-brand-navy">
-              {row.student_name}
-            </span>
-            <span className="text-xs text-brand-taupe">#{row.position}</span>
-            {isFull && (
-              <span className="rounded-full bg-brand-gold/12 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-navy">
-                Class full
-              </span>
-            )}
-          </div>
-          <div className="mt-0.5 text-xs text-brand-taupe">
-            {row.course_title} · {formatPeriod(row.offering_period)} ·{" "}
-            {row.enrolled_count}
-            {row.max_enrollment != null ? `/${row.max_enrollment}` : ""}{" "}
-            enrolled
-          </div>
-          <div className="mt-0.5 text-[11px] text-brand-taupe">
-            {row.household_name || "Household unavailable"}
-            {row.teacher_names ? ` · Teacher: ${row.teacher_names}` : ""}
-          </div>
-        </div>
-
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => setExpanded((current) => !current)}
-            disabled={loading}
-            className="focus-ring shrink-0 rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-xs font-extrabold text-brand-navy hover:bg-brand-sand/5 disabled:opacity-50"
-          >
-            {expanded ? "Cancel" : isFull ? "Override & admit" : "Admit"}
-          </button>
-        )}
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-brand-taupe">
+          {rows.length} {rows.length === 1 ? "student" : "students"} waiting across {new Set(rows.map((r) => r.class_offering_id)).size} classes.
+          Teachers usually admit from their class page; you can step in here.
+        </p>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search student, family or class"
+          className="focus-ring w-full rounded-xl border border-brand-sand/50 bg-white px-3 py-2 text-sm text-brand-navy sm:w-72"
+        />
       </div>
 
-      {expanded && canManage && (
-        <div className="border-t border-brand-sand/20 bg-brand-sand/5 px-4 py-4">
-          {isFull ? (
-            <>
-              <div className="rounded-xl border border-brand-gold/35 bg-white px-3 py-2.5 text-xs leading-relaxed text-brand-navy">
-                This offering currently has {row.enrolled_count} enrolled
-                students with a maximum of {row.max_enrollment}. The override
-                will not change the class maximum.
-              </div>
-              <label className="mt-3 block">
-                <div className="text-[11px] font-extrabold uppercase tracking-wide text-brand-taupe">
-                  Override reason · required
-                </div>
-                <textarea
-                  rows={3}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                  disabled={loading}
-                  placeholder="Why are you admitting this student over capacity?"
-                  className="focus-ring mt-1.5 w-full rounded-xl border border-brand-sand/45 bg-white px-3 py-2 text-sm text-brand-navy disabled:bg-brand-sand/10"
-                />
-              </label>
-            </>
-          ) : (
-            <p className="text-sm text-brand-navy">
-              Admitting this student will create the enrollment, generate the
-              normal class charge if applicable, and mark the waitlist entry
-              promoted.
-            </p>
-          )}
-
-          <div className="mt-3 flex justify-end">
-            <button
-              type="button"
-              onClick={prepareAdmission}
-              disabled={loading || (isFull && !reason.trim())}
-              className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {loading ? (
-                <Loader2 size={15} className="animate-spin" />
-              ) : (
-                <UserPlus size={15} />
-              )}
-              {isFull ? "Admit over capacity" : "Admit student"}
-            </button>
-          </div>
-        </div>
+      {actionError && (
+        <div className="rounded-xl border border-brand-junior/30 bg-brand-junior/5 px-4 py-3 text-sm text-brand-navy">{actionError}</div>
       )}
 
-      {confirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-navy/25 px-4 backdrop-blur-[1px]">
+      {groups.length === 0 ? (
+        <p className="text-sm text-brand-taupe">No matches.</p>
+      ) : (
+        groups.map((g) => (
+          <div key={g.class_offering_id} className="overflow-hidden rounded-2xl border border-brand-sand/40 bg-white shadow-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-brand-sand/30 bg-stone-50 px-4 py-2.5">
+              <p className="font-extrabold text-brand-navy">
+                {g.course_title} <span className="font-semibold text-brand-taupe">· {formatPeriod(g.offering_period)}</span>
+              </p>
+              <p className="text-xs text-brand-taupe">
+                <span className={g.is_full ? "font-bold text-[#9f3d39]" : "font-bold text-brand-navy"}>
+                  {g.enrolled_count}
+                  {g.max_enrollment != null ? ` of ${g.max_enrollment}` : ""} enrolled
+                </span>
+                {g.teacher_names ? ` · ${g.teacher_names}` : ""}
+              </p>
+            </div>
+            <ul className="divide-y divide-brand-sand/25">
+              {g.entries.map((r) => (
+                <li key={r.waitlist_entry_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-sand/20 text-xs font-extrabold text-brand-navy">{r.position}</span>
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2 font-bold text-brand-navy">
+                        {r.student_name}
+                        {r.status === "offered" && <Pill tone="gold">Seat offered</Pill>}
+                      </p>
+                      <p className="text-xs text-brand-taupe">
+                        {r.household_name || "Family"} · joined {formatDate(r.joined_at)}
+                      </p>
+                    </div>
+                  </div>
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => setAdmitting(r)}
+                      disabled={actionId === r.waitlist_entry_id}
+                      className="focus-ring inline-flex items-center gap-1.5 rounded-xl border border-brand-sand/50 bg-white px-3 py-1.5 text-xs font-extrabold text-brand-navy hover:bg-brand-sand/10 disabled:opacity-50"
+                    >
+                      {actionId === r.waitlist_entry_id ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
+                      Admit
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      )}
+
+      {admitting && (
+        <AdmitDialog
+          row={admitting}
+          loading={actionId === admitting.waitlist_entry_id}
+          onClose={() => setAdmitting(null)}
+          onConfirm={async (reason) => {
+            await onAdmit(admitting, Boolean(admitting.is_full), reason);
+            setAdmitting(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function AdmitDialog({ row, loading, onClose, onConfirm }) {
+  const [reason, setReason] = useState("");
+  const full = Boolean(row.is_full);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-navy/25 px-4 backdrop-blur-[1px]">
+      <button type="button" aria-label="Cancel" className="absolute inset-0" onClick={() => !loading && onClose()} />
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-brand-sand/40 bg-white p-5 shadow-2xl">
+        <h3 className="brand-title text-xl text-brand-navy">
+          Admit {row.student_name}{full ? " over capacity" : ""}?
+        </h3>
+        <p className="mt-2 text-sm leading-relaxed text-brand-taupe">
+          {full
+            ? `${row.course_title} (${formatPeriod(row.offering_period)}) is full: ${row.enrolled_count} of ${row.max_enrollment}. The class size stays ${row.max_enrollment}.`
+            : `${row.student_name} moves from the waitlist into ${row.course_title} (${formatPeriod(row.offering_period)}). The usual class charge is added.`}
+        </p>
+        {full && (
+          <label className="mt-3 block">
+            <span className="text-[11px] font-extrabold uppercase tracking-wide text-brand-taupe">Reason (required)</span>
+            <textarea
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              disabled={loading}
+              placeholder="Why is this student being added over the class size?"
+              className="focus-ring mt-1 w-full rounded-xl border border-brand-sand/45 px-3 py-2 text-sm text-brand-navy"
+            />
+          </label>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={loading} className="focus-ring rounded-xl border border-brand-sand/45 bg-white px-4 py-2 text-sm font-extrabold text-brand-navy disabled:opacity-50">
+            Cancel
+          </button>
           <button
             type="button"
-            aria-label="Cancel waitlist admission"
-            className="absolute inset-0"
-            onClick={() => !loading && setConfirmOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-brand-sand/40 bg-white p-5 shadow-2xl">
-            <div className="text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
-              Confirm admission
-            </div>
-            <h3 className="brand-title mt-1 text-xl text-brand-navy">
-              Admit {row.student_name}
-              {isFull ? " over capacity" : " from the waitlist"}?
-            </h3>
-            <p className="mt-3 text-sm leading-relaxed text-brand-taupe">
-              {isFull
-                ? `${row.course_title} currently has ${row.enrolled_count} enrolled students with a maximum of ${row.max_enrollment}. The class maximum will remain ${row.max_enrollment}.`
-                : `${row.student_name} will be moved from the waitlist into the enrolled roster for ${row.course_title}.`}
-            </p>
-            {isFull && reason.trim() && (
-              <div className="mt-3 rounded-xl border border-brand-sand/30 bg-brand-sand/5 px-3 py-2.5 text-xs text-brand-navy">
-                <span className="font-extrabold">Override reason:</span>{" "}
-                {reason.trim()}
-              </div>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(false)}
-                disabled={loading}
-                className="focus-ring rounded-xl border border-brand-sand/45 bg-white px-4 py-2 text-sm font-extrabold text-brand-navy disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={confirmAdmission}
-                disabled={loading}
-                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
-              >
-                {loading && <Loader2 size={15} className="animate-spin" />}
-                Confirm admission
-              </button>
-            </div>
-          </div>
+            onClick={() => onConfirm(reason.trim())}
+            disabled={loading || (full && !reason.trim())}
+            className="focus-ring inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2 text-sm font-extrabold text-white disabled:opacity-40"
+          >
+            {loading && <Loader2 size={15} className="animate-spin" />}
+            Admit
+          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 }

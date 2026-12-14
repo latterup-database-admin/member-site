@@ -16,6 +16,7 @@ import {
   Workflow,
   UserPlus,
   FileText,
+  Megaphone,
 } from "lucide-react";
 
 import { usePermissions } from "../contexts/PermissionContext";
@@ -101,6 +102,15 @@ const ADMIN_SECTIONS = [
     permission: "admin.forms.build",
     icon: FileText,
     to: "/admin/forms",
+  },
+    {
+    key: "announcements",
+    title: "Announcements",
+    description:
+      "The dashboard carousel: this week's slides, the AI prompt, and custom HTML slides.",
+    permission: "admin.announcements.manage",
+    icon: Megaphone,
+    to: "/admin/announcements",
   },
   {
     key: "settings",

@@ -42,6 +42,9 @@ import PublicFormPage from "./pages/PublicFormPage";
 import ClassPlannerPage from "./pages/ClassPlannerPage";
 import SchedulePrintPage from "./pages/SchedulePrintPage";
 import AccountPage from "./pages/AccountPage";
+import AdminAnnouncementsPage from "./pages/AdminAnnouncementPage";
+import PublicCatalogPage from "./pages/PublicCatalogPage";
+import AdminPublicCatalogPage from "./pages/AdminPublicCatalogPage";
 
 function ProtectedShell() {
   return (
@@ -56,7 +59,9 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/join" element={<JoinPage />} />
+      <Route path="/public/catalog" element={<PublicCatalogPage />} />
       <Route path="/apply" element={<ApplyPage />} />
+      <Route path="/public/catalog" element={<PublicCatalogPage />} />
       <Route path="/f/:slug" element={<PublicFormPage />} />
       <Route path="/access-pending" element={<AccessPendingPage />} />
 
@@ -80,6 +85,14 @@ export default function App() {
           element={
             <AdminRoute>
               <AdminFormsPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/public-catalog"
+          element={
+            <AdminRoute>
+              <AdminPublicCatalogPage />
             </AdminRoute>
           }
         />
@@ -230,6 +243,10 @@ export default function App() {
         <Route path="/account" element={<AccountPage />} />
         <Route path="/forms" element={<FormsPage />} />
         <Route path="/forms/:slug" element={<FormFillPage />} />
+        <Route
+          path="/admin/announcements"
+          element={<AdminAnnouncementsPage />}
+        />
       </Route>
 
       <Route

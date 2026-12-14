@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import AnnouncementsPanel from "../components/dashboard/AnnouncementsPanel";
 import QuickLinksPanel from "../components/dashboard/QuickLinksPanel";
 import StudentSchedules from "../components/dashboard/StudentSchedules";
 import {
@@ -19,6 +18,7 @@ import {
 } from "../data/dashboard";
 import EnrollmentCard from "../components/dashboard/EnrollmentCard";
 import ImportantLinks from "../components/dashboard/ImportantLinks";
+import AnnouncementCarousel from "../components/announcements/AnnouncementCarousel";
 
 export default function DashboardPage() {
   const { portalContext, isDevPreview } = useAuth();
@@ -122,7 +122,7 @@ export default function DashboardPage() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(290px,.75fr)]">
         <div className="space-y-6">
-          <AnnouncementsPanel announcements={data?.announcements ?? []} />
+          <AnnouncementCarousel />
 
           <StudentSchedules />
         </div>

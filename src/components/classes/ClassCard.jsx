@@ -5,7 +5,7 @@ import { audience } from "../../lib/classAudience";
 import AudienceBadge from "./AudienceBadge";
 
 // Medium-size catalog card: badges, title, two-line description, and three short facts.
-export default function ClassCard({ offering, onOpen }) {
+export default function ClassCard({ offering, onOpen, publicMode = false }) {
   const teacherNames =
     offering.instructors?.map((instructor) => instructor.name).join(", ") || "Instructor TBD";
 
@@ -31,7 +31,7 @@ export default function ClassCard({ offering, onOpen }) {
             <ClassTypeBadge category={offering.category} />
             <Badge>{sessionBadgeLabel(offering)}</Badge>
           </span>
-          <AvailabilityBadge offering={offering} />
+          {!publicMode && <AvailabilityBadge offering={offering} />}
         </span>
 
         <span className="mt-2.5 block text-xl font-extrabold leading-snug text-brand-navy group-hover:underline">
@@ -50,7 +50,7 @@ export default function ClassCard({ offering, onOpen }) {
           <InfoRow icon={CalendarDays} label={schedule} />
           <span className="flex items-center justify-between gap-2 border-t border-brand-sand/30 pt-2 font-semibold text-brand-navy">
             <span>{feeLabel(offering)}</span>
-            <span className="text-brand-taupe">{capacityLabel(offering)}</span>
+            {!publicMode && <span className="text-brand-taupe">{capacityLabel(offering)}</span>}
           </span>
         </span>
       </span>
