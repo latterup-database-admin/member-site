@@ -89,6 +89,7 @@ function RegistrationWorkspace({
   const [deleteSaving, setDeleteSaving] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = ["periods", "exceptions", "waitlists", "funded"].includes(searchParams.get("tab")) ? searchParams.get("tab") : "periods";
+  const [springOpenCount, setSpringOpenCount] = useState(null); // year-long classes open for spring registration
   const changeTab = (key) => setSearchParams(key === "periods" ? {} : { tab: key }, { replace: true });
 
   async function refresh() {
@@ -437,6 +438,17 @@ function RegistrationWorkspace({
                           <p className="mt-0.5 text-xs text-brand-taupe">
                             {formatDateTime(period.opens_at)} → {period.closes_at ? formatDateTime(period.closes_at) : "no automatic close"}
                           </p>
+                          {period.scope === "spring" && springOpenCount != null && (
+                            <button
+                              type="button"
+                              onClick={() => document.getElementById("spring-classes")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                              className={`mt-1 text-xs font-semibold underline ${springOpenCount === 0 ? "text-red-700" : "text-brand-navy"}`}
+                            >
+                              {springOpenCount === 0
+                                ? "No year-long classes chosen yet · choose below"
+                                : `${springOpenCount} year-long ${springOpenCount === 1 ? "class" : "classes"} open · see list below`}
+                            </button>
+                          )}
                         </div>
                         {canManage && (
                           <div className="flex items-center gap-1">
@@ -455,7 +467,7 @@ function RegistrationWorkspace({
               )}
             </section>
 
-            <SpringRegistrationClasses canManage={canManage} />
+            <SpringRegistrationClasses canManage={canManage} onOpenCountChange={setSpringOpenCount} />
           </div>
         )}
 

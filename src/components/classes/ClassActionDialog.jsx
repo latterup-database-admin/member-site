@@ -13,6 +13,7 @@ import {
 import { formatMeeting, periodLabel } from "../../data/classes";
 import { addToPlan, loadClassPlans, requestClassException, setPlanItemWaitlist } from "../../data/classPlans";
 import { classPrice, priceText } from "../../lib/classPrice";
+import { loadMyClassDiscounts } from "../../data/registrationCheckout";
 import { classesConflict, periodSort } from "./WeeklySchedule";
 
 // Guided flow: student → session(s) + what to do → confirm → results.
@@ -78,6 +79,11 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState(null);
   const [cartCount, setCartCount] = useState(0); // classes in the family cart after adding
+  const [discounts, setDiscounts] = useState(() => new Map()); // "studentId:offeringId" → reason
+  const offeringKey = offerings.map((o) => o.id).join(",");
+  useEffect(() => {
+    loadMyClassDiscounts(offeringKey.split(",")).then(setDiscounts);
+  }, [offeringKey]);
 
   const sessions = useMemo(
     () => [...offerings].sort((a, b) => periodSort(a.offeringPeriod, b.offeringPeriod)),
@@ -176,7 +182,10 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
 
   const chosen = sessions.filter((o) => selected.includes(o.id));
   const funded = Boolean(student?.state_funded);
-  const total = chosen.reduce((sum, o) => sum + classPrice(o, { funded }).total, 0);
+  const discountFor = (o) => (student ? discounts.get(`${student.id}:${o.id}`) ?? null : null);
+  const priceFor = (o) => (discountFor(o) ? 0 : classPrice(o, { funded }).total);
+  const priceLabel = (o) => (discountFor(o) ? `Free · ${discountFor(o)}` : priceText(o, { funded }));
+  const total = chosen.reduce((sum, o) => sum + priceFor(o), 0);
   const anyFull = chosen.some((o) => o.isFull);
 
   function toggle(id) {
@@ -349,7 +358,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                         <span className="block text-xs text-brand-taupe">{when}</span>
                         <span className="block text-xs font-semibold text-brand-navy">
                           {o.isFull ? "Full (waitlist)" : o.seatsRemaining != null ? `${o.seatsRemaining} seats left` : "Open"}
-                          {classPrice(o, { funded }).total > 0 && ` · ${priceText(o, { funded })}`}
+                          {discountFor(o) ? ` · ${priceLabel(o)}` : classPrice(o, { funded }).total > 0 && ` · ${priceText(o, { funded })}`}
                         </span>
                         {s.ageBlocked && !s.registered && (
                           <span className="mt-0.5 flex items-start gap-1 text-xs font-semibold text-red-700">
@@ -385,7 +394,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                       <span className="font-semibold text-brand-navy">{periodLabel(o.offeringPeriod)}</span>
                       <span className="block text-xs text-brand-taupe">{sessionLabel(o).when}</span>
                     </span>
-                    <span className="text-right text-brand-navy">{o.isFull ? "Full" : priceText(o, { funded })}</span>
+                    <span className="text-right text-brand-navy">{o.isFull ? "Full" : priceLabel(o)}</span>
                   </li>
                 ))}
               </ul>
@@ -399,7 +408,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                     </label>
                   )}
                   <p className="text-xs text-brand-taupe">
-                    Seats aren't held yet. They're held for 10 minutes once you check out from the Registration page.
+                    Seats aren't held yet. They're held for 10 minutes once you begin checkout on the Registration page.
                   </p>
                 </>
               )}

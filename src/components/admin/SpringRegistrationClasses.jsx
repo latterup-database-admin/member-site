@@ -7,7 +7,7 @@ import {
 import { formatClassMeetingRow } from "../../lib/classTime";
 
 // Year-long classes members may join during a "Spring classes" registration period.
-export default function SpringRegistrationClasses({ canManage }) {
+export default function SpringRegistrationClasses({ canManage, onOpenCountChange }) {
   const [rows, setRows] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
@@ -35,10 +35,14 @@ export default function SpringRegistrationClasses({ canManage }) {
   }
 
   const openCount = rows?.filter((r) => r.open_for_spring_registration).length ?? 0;
+  // Let the page show the count on the spring registration period too.
+  useEffect(() => {
+    onOpenCountChange?.(rows ? openCount : null);
+  }, [rows, openCount, onOpenCountChange]);
   const visible = showAll ? rows ?? [] : (rows ?? []).filter((r) => r.open_for_spring_registration);
 
   return (
-    <section>
+    <section id="spring-classes" className="scroll-mt-24">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-lg font-extrabold text-brand-navy">Year-long classes open for spring registration</h2>

@@ -30,6 +30,20 @@ export const startRegistrationCheckout = (items) =>
 export const startWaitlistCheckout = (waitlistEntryId) =>
   invoke({ waitlist_entry_id: waitlistEntryId, return_origin: window.location.origin });
 
+// Which of these classes are free for which of my students (e.g. a teacher's own child), and why.
+// Returns a Map keyed "studentId:offeringId" → reason. Never throws: no discounts if it can't load.
+export async function loadMyClassDiscounts(offeringIds) {
+  const ids = [...new Set((offeringIds ?? []).filter(Boolean))];
+  if (ids.length === 0) return new Map();
+  try {
+    const { data, error } = await supabase.rpc("get_my_class_discounts", { p_class_offering_ids: ids });
+    if (error) throw error;
+    return new Map((data ?? []).map((d) => [`${d.student_id}:${d.offering_id}`, d.reason]));
+  } catch {
+    return new Map();
+  }
+}
+
 // Lets go of held seats (the parent backed out, or the time ran out).
 // Returns { released } or { paid: true } if Stripe already took the payment.
 export const releaseRegistrationHold = (paymentId) =>

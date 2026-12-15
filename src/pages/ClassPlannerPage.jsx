@@ -39,7 +39,7 @@ import {
   withdrawEnrollment,
 } from "../data/classPlans";
 import { classPrice, priceText } from "../lib/classPrice";
-import { startRegistrationCheckout, startWaitlistCheckout } from "../data/registrationCheckout";
+import { loadMyClassDiscounts, startRegistrationCheckout, startWaitlistCheckout } from "../data/registrationCheckout";
 import SeatHoldCheckout from "../components/payments/SeatHoldCheckout";
 
 const money = (n) =>
@@ -58,10 +58,14 @@ export default function ClassPlannerPage() {
   const [notice, setNotice] = useState("");
   const [openClass, setOpenClass] = useState(null); // class shown in the details window
   const [checkout, setCheckout] = useState(null); // seats held while paying
+  const [discounts, setDiscounts] = useState(() => new Map()); // "studentId:offeringId" → reason (e.g. Teacher's child)
 
   async function refresh() {
     const next = await loadClassPlans();
     setData(next);
+    loadMyClassDiscounts(
+      next.students.flatMap((s) => [...s.plan, ...s.waitlists].map((c) => c.class_offering_id)),
+    ).then(setDiscounts);
     setStudentId((current) =>
       current && next.students.some((s) => s.id === current) ? current : next.students[0]?.id ?? null,
     );
@@ -218,7 +222,7 @@ export default function ClassPlannerPage() {
     <PageShell year={data.school_year?.name}>
       <RegistrationStatus data={data} />
 
-      <FamilyCart data={data} busy={busy} onCheckout={checkoutCart} />
+      <FamilyCart data={data} busy={busy} discounts={discounts} onCheckout={checkoutCart} />
       {results && <Results results={results} onClose={() => setResults(null)} />}
       {checkout && <SeatHoldCheckout checkout={checkout} onFinish={finishCheckout} fromPlan={!checkout.waitlistTitle} />}
 
@@ -419,7 +423,7 @@ export default function ClassPlannerPage() {
                           canAct={student.can_register}
                           busy={busy}
                           onLeave={() => run(() => leaveWaitlist(c.waitlist_entry_id))}
-                          price={classPrice(c, { funded: student.state_funded }).total}
+                          price={discounts.has(`${student.id}:${c.class_offering_id}`) ? 0 : classPrice(c, { funded: student.state_funded }).total}
                           onAccept={() => acceptOffer(c)}
                         />
                       ))}
@@ -951,7 +955,7 @@ function ExceptionLine({ exception, needed, offeringId, classProgram, busy, stud
 
 // ---------- family cart ----------
 // Every child's planned classes that are open for registration right now. Untick to leave one for later.
-function FamilyCart({ data, busy, onCheckout }) {
+function FamilyCart({ data, busy, discounts, onCheckout }) {
   const [skipped, setSkipped] = useState(() => new Set()); // plan_item_ids left out this time
 
   const groups = data.students
@@ -962,8 +966,9 @@ function FamilyCart({ data, busy, onCheckout }) {
         .filter((c) => c.registration_open_now !== false)
         .map((c) => {
           const needsException = c.age_eligible === false && c.exception?.status !== "approved";
-          const price = classPrice(c, { funded: st.state_funded }).total;
-          return { student: st, c, needsException, price };
+          const discount = discounts?.get(`${st.id}:${c.class_offering_id}`) ?? null;
+          const price = discount ? 0 : classPrice(c, { funded: st.state_funded }).total;
+          return { student: st, c, needsException, price, discount };
         }),
     }))
     .filter((g) => g.rows.length > 0);
@@ -1022,8 +1027,11 @@ function FamilyCart({ data, busy, onCheckout }) {
                           </span>
                         )}
                       </span>
-                      <span className="w-20 shrink-0 text-right font-semibold text-brand-navy">
+                      <span className="shrink-0 text-right font-semibold text-brand-navy">
                         {r.c.is_full ? "—" : r.price > 0 ? money(r.price) : "Free"}
+                        {r.discount && !r.c.is_full && (
+                          <span className="block text-[11px] font-semibold text-emerald-700">{r.discount}</span>
+                        )}
                       </span>
                     </label>
                   </li>
@@ -1036,7 +1044,7 @@ function FamilyCart({ data, busy, onCheckout }) {
 
       <div className="flex flex-col gap-3 rounded-b-2xl border-t border-brand-sand/30 bg-brand-sand/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-brand-taupe">
-          Seats aren't held until you check out. Then they're held for 10 minutes while you pay.
+          Seats aren't held until you begin checkout. Then they're held for 10 minutes while you pay.
         </p>
         <button
           type="button"

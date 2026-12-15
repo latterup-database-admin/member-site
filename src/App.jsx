@@ -44,6 +44,7 @@ import AdminAnnouncementsPage from "./pages/AdminAnnouncementPage";
 import PublicCatalogPage from "./pages/PublicCatalogPage";
 import AdminPublicCatalogPage from "./pages/AdminPublicCatalogPage";
 import AdminAccessPage from "./pages/AdminAccessPage";
+import AdminFinancePage from "./pages/AdminFinancePage";
 
 function ProtectedShell() {
   return (
@@ -76,6 +77,14 @@ export default function App() {
           element={
             <AdminRoute>
               <AdminPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/finance"
+          element={
+            <AdminRoute>
+              <AdminFinancePage />
             </AdminRoute>
           }
         />

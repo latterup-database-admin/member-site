@@ -22,6 +22,7 @@ import { usePermissions } from "../contexts/PermissionContext";
 import { loadAdminClassProposals } from "../data/adminClassProposals";
 import { loadAdminContributionApplications } from "../data/adminContributionApplications";
 import { loadAdminRegistrationOverview } from "../data/adminRegistration";
+import { loadAdminRefunds } from "../data/adminFinance";
 
 // Admin home: every card opens a page. Cards with something waiting show a gold count.
 // "Coming soon" cards are areas not built yet; they aren't clickable.
@@ -38,7 +39,7 @@ const GROUPS = [
     title: "Classes & registration",
     cards: [
       { key: "classes", title: "Classes", description: "Class proposals and the public catalog for latterup.org.", permission: "admin.classes.view", icon: GraduationCap, to: "/admin/classes/proposals", count: "classes", countLabel: "to review" },
-      { key: "registration", title: "Registration", description: "Registration periods, eligibility exceptions, waitlists and state-funded students.", permission: "admin.registration.view", icon: ClipboardList, to: "/admin/registration", count: "exceptions", countLabel: "waiting", countTo: "/admin/registration?tab=exceptions" },
+      { key: "registration", title: "Registration", description: "Registration periods (and which year-long classes open in spring), eligibility exceptions, waitlists and state-funded students.", permission: "admin.registration.view", icon: ClipboardList, to: "/admin/registration", count: "exceptions", countLabel: "waiting", countTo: "/admin/registration?tab=exceptions" },
     ],
   },
   {
@@ -56,6 +57,12 @@ const GROUPS = [
     ],
   },
   {
+    title: "Finance",
+    cards: [
+      { key: "finance", title: "Finance", description: "Refunds to approve, family balances, waiving charges, recording cash and check payments, and the payments list.", permission: "admin.finance.view", icon: CreditCard, to: "/admin/finance", count: "refunds", countLabel: "to refund" },
+    ],
+  },
+  {
     title: "Settings",
     cards: [
       { key: "settings", title: "School Year & Settings", description: "Dates, deadlines, sessions and system settings.", permission: "admin.settings.view", icon: Settings, to: "/admin/school-year-settings" },
@@ -66,7 +73,6 @@ const GROUPS = [
     title: "Coming soon",
     soon: true,
     cards: [
-      { key: "finance", title: "Finance", description: "Charges, payments, balances and financial exceptions.", permission: "admin.finance.view", icon: CreditCard },
       { key: "google", title: "Google & Provisioning", description: "Workspace accounts, Classroom setup and roster sync.", permission: "admin.google.view", icon: Workflow },
       { key: "audit", title: "Audit & Exceptions", description: "Failed syncs, data issues and the change history.", permission: "admin.audit.view", icon: Activity },
     ],
@@ -152,6 +158,7 @@ function useWaitingCounts(hasPermission) {
   const canClasses = hasPermission("admin.classes.view");
   const canContributions = hasPermission("admin.contributions.view");
   const canRegistration = hasPermission("admin.registration.view");
+  const canFinance = hasPermission("admin.finance.view");
   const [counts, setCounts] = useState({});
 
   useEffect(() => {
@@ -169,10 +176,14 @@ function useWaitingCounts(hasPermission) {
       loadAdminRegistrationOverview()
         .then((data) => set("exceptions", data?.exception_counts?.pending ?? 0))
         .catch(() => {});
+    if (canFinance)
+      loadAdminRefunds("open")
+        .then((rows) => set("refunds", rows?.length ?? 0))
+        .catch(() => {});
     return () => {
       active = false;
     };
-  }, [canClasses, canContributions, canRegistration]);
+  }, [canClasses, canContributions, canRegistration, canFinance]);
 
   return counts;
 }

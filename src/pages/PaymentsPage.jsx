@@ -137,7 +137,14 @@ export default function PaymentsPage() {
           value={overdue.length ? `${overdue.length} ${overdue.length === 1 ? "item" : "items"}` : nextDue ? formatDate(nextDue.due_at) : "—"}
           warn={overdue.length > 0}
         />
-        <Stat label="Total paid" value={money(data.payments.filter((p) => p.status === "succeeded").reduce((s, p) => s + Number(p.amount), 0))} />
+        <Stat
+          label="Total paid"
+          value={money(
+            data.payments
+              .filter((p) => p.status === "succeeded")
+              .reduce((s, p) => s + Number(p.amount) - (p.refunds ?? []).reduce((t, x) => t + Number(x.amount), 0), 0),
+          )}
+        />
       </section>
 
       {/* What's due */}
@@ -222,7 +229,7 @@ function History({ data }) {
   const rows = [
     ...data.payments.map((p) => ({ kind: "payment", key: p.id, at: p.paid_at || p.created_at, p })),
     ...data.charges
-      .filter((c) => !c.can_pay && (c.status === "waived" || c.status === "refunded" || (c.status === "paid" && !covered.has(c.id))))
+      .filter((c) => !c.can_pay && (c.status === "waived" || ((c.status === "refunded" || c.status === "paid") && !covered.has(c.id))))
       .map((c) => ({ kind: "charge", key: c.id, at: c.settled_at || c.due_at, c })),
   ].sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? "")));
 
@@ -269,6 +276,17 @@ function History({ data }) {
                         </li>
                       );
                     })}
+                    {(r.p.refunds ?? []).map((x, n) => {
+                      const c = byId[x.charge_id];
+                      return (
+                        <li key={`refund-${n}`} className="flex gap-3 text-xs font-semibold text-emerald-700">
+                          <span className="min-w-0 flex-1 truncate">
+                            Refunded {shortDate(x.refunded_at)}{c ? ` · ${chargeTitle(c)}` : ""}
+                          </span>
+                          <span className="w-24 text-right">−{money(x.amount)}</span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </button>
@@ -278,7 +296,11 @@ function History({ data }) {
               <span className="w-28 shrink-0 text-brand-taupe">{r.at ? shortDate(r.at) : ""}</span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold text-brand-navy">{chargeTitle(r.c)}</span>
-                {chargeDetail(r.c) && <span className="block text-xs text-brand-taupe">{chargeDetail(r.c)}</span>}
+                {(chargeDetail(r.c) || r.c.waiver_reason) && (
+                  <span className="block text-xs text-brand-taupe">
+                    {[chargeDetail(r.c), r.c.waiver_reason].filter(Boolean).join(" · ")}
+                  </span>
+                )}
               </span>
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${(STATUS[r.c.status] ?? [])[1] ?? ""}`}>
                 {(STATUS[r.c.status] ?? [r.c.status])[0]}
@@ -389,6 +411,25 @@ function Receipt({ payment, charges, onClose }) {
                 <td className="pt-2 font-extrabold text-brand-navy">Total paid</td>
                 <td className="pt-2 text-right font-extrabold text-brand-navy">{money(payment.amount)}</td>
               </tr>
+              {(payment.refunds ?? []).map((x, n) => {
+                const c = charges[x.charge_id];
+                return (
+                  <tr key={`refund-${n}`}>
+                    <td className="pt-1 text-emerald-700">
+                      Refunded {shortDate(x.refunded_at)}{c ? ` · ${chargeTitle(c)}` : ""}
+                    </td>
+                    <td className="pt-1 text-right text-emerald-700">−{money(x.amount)}</td>
+                  </tr>
+                );
+              })}
+              {(payment.refunds ?? []).length > 0 && (
+                <tr>
+                  <td className="pt-1 font-extrabold text-brand-navy">Net paid</td>
+                  <td className="pt-1 text-right font-extrabold text-brand-navy">
+                    {money(Number(payment.amount) - payment.refunds.reduce((t, x) => t + Number(x.amount), 0))}
+                  </td>
+                </tr>
+              )}
             </tfoot>
           </table>
 
