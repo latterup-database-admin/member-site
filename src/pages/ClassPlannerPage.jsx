@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowDown,
@@ -11,6 +11,7 @@ import {
   HandHeart,
   Infinity as InfinityIcon,
   Loader2,
+  ShoppingCart,
   LockKeyhole,
   Trash2,
 } from "lucide-react";
@@ -28,10 +29,8 @@ import WeeklySchedule, {
 } from "../components/classes/WeeklySchedule";
 import ClassInfoDialog from "../components/classes/ClassInfoDialog";
 import {
-  acceptWaitlistOffer,
   leaveWaitlist,
   loadClassPlans,
-  registerPlan,
   removeFromPlan,
   reorderPlan,
   requestClassException,
@@ -40,6 +39,8 @@ import {
   withdrawEnrollment,
 } from "../data/classPlans";
 import { classPrice, priceText } from "../lib/classPrice";
+import { startRegistrationCheckout, startWaitlistCheckout } from "../data/registrationCheckout";
+import SeatHoldCheckout from "../components/payments/SeatHoldCheckout";
 
 const money = (n) =>
   Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -56,6 +57,7 @@ export default function ClassPlannerPage() {
   const [withdrawing, setWithdrawing] = useState(null); // grouped registered class being withdrawn
   const [notice, setNotice] = useState("");
   const [openClass, setOpenClass] = useState(null); // class shown in the details window
+  const [checkout, setCheckout] = useState(null); // seats held while paying
 
   async function refresh() {
     const next = await loadClassPlans();
@@ -68,6 +70,13 @@ export default function ClassPlannerPage() {
   useEffect(() => {
     refresh().catch((e) => setError(e.message));
   }, []);
+
+  // A link like /registration?student=<id>#waitlist (from a notification) opens that child's tab.
+  const [params] = useSearchParams();
+  const wantedStudent = params.get("student");
+  useEffect(() => {
+    if (wantedStudent && data?.students.some((s) => s.id === wantedStudent)) setStudentId(wantedStudent);
+  }, [wantedStudent, data]);
 
   const student = data?.students.find((s) => s.id === studentId);
 
@@ -110,7 +119,6 @@ export default function ClassPlannerPage() {
 
   const status = student?.registration_status;
   const windowOpen = Boolean(status?.registration_window_open);
-  const canRegisterNow = student?.can_register && student.plan.length > 0 && status?.eligible;
   const plannedFees = student?.plan.reduce((sum, c) => sum + classPrice(c, { funded: student.state_funded }).total, 0) ?? 0;
 
   const limit = status && !status.unlimited_classes ? status.effective_class_limit : null;
@@ -154,16 +162,65 @@ export default function ClassPlannerPage() {
     });
   }
 
-  function registerAll() {
+  // Check out the family cart: every picked class, from every child, in one go.
+  // Free classes and waitlists go through right away; paid classes are held for 10 minutes while paying.
+  function checkoutCart(rows) {
+    const named = (list) =>
+      (list ?? []).map((r) => {
+        const row = rows.find((x) => x.c.class_offering_id === r.offering_id && x.student.id === r.student_id);
+        return { ...r, title: r.title ?? row?.c.title, student_name: row?.student.first_name };
+      });
     run(async () => {
-      const res = await registerPlan([student.id], data.school_year?.id);
-      setResults(res?.results ?? []);
+      try {
+        const res = await startRegistrationCheckout(
+          rows.map(({ student: st, c }) => ({
+            student_id: st.id,
+            offering_id: c.class_offering_id,
+            join_waitlist: Boolean(c.join_waitlist_if_full),
+          })),
+        );
+        setResults(named(res?.results));
+        if (res?.client_secret) setCheckout(res);
+      } catch (e) {
+        if (e.results) setResults(named(e.results));
+        throw e;
+      }
     });
+  }
+
+  // Accept & pay for a waitlist seat offer.
+  function acceptOffer(entry) {
+    run(async () => {
+      const res = await startWaitlistCheckout(entry.waitlist_entry_id);
+      if (res?.client_secret) setCheckout({ ...res, waitlistTitle: entry.title });
+      else setNotice(`${student.first_name} is registered for ${entry.title}.`);
+    });
+  }
+
+  function finishCheckout(outcome) {
+    if (checkout?.waitlistTitle && outcome === "paid") setNotice(`Paid! ${student.first_name} is registered for ${checkout.waitlistTitle}.`);
+    setCheckout(null);
+    setResults((rs) =>
+      rs && rs.map((r) =>
+        r.result !== "awaiting_payment"
+          ? r
+          : outcome === "paid"
+            ? { ...r, result: "enrolled" }
+            : { ...r, result: "not_registered", message: "Not paid, so the seat was let go. It's still on your plan." },
+      ),
+    );
+    refresh().catch(() => {});
+    // Stripe's confirmation can take a few seconds to reach us.
+    if (outcome === "paid") [2500, 6000].forEach((ms) => setTimeout(() => refresh().catch(() => {}), ms));
   }
 
   return (
     <PageShell year={data.school_year?.name}>
       <RegistrationStatus data={data} />
+
+      <FamilyCart data={data} busy={busy} onCheckout={checkoutCart} />
+      {results && <Results results={results} onClose={() => setResults(null)} />}
+      {checkout && <SeatHoldCheckout checkout={checkout} onFinish={finishCheckout} fromPlan={!checkout.waitlistTitle} />}
 
       {/* Student tabs */}
       {data.students.length > 1 && (
@@ -217,18 +274,6 @@ export default function ClassPlannerPage() {
           )}
         </div>
 
-        {student.can_register && (
-          <button
-            type="button"
-            onClick={registerAll}
-            disabled={busy || !canRegisterNow}
-            title={!windowOpen ? "Available when registration opens" : undefined}
-            className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {busy ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-            Register my plan
-          </button>
-        )}
       </section>
 
       {overLimit && (
@@ -238,7 +283,6 @@ export default function ClassPlannerPage() {
         </Notice>
       )}
 
-      {results && <Results results={results} onClose={() => setResults(null)} />}
       {notice && (
         <p role="status" className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>
       )}
@@ -337,7 +381,7 @@ export default function ClassPlannerPage() {
 
       {/* Waitlists */}
       {student.waitlists.length > 0 && (
-        <section className="space-y-3 rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm">
+        <section id="waitlist" className="scroll-mt-24 space-y-3 rounded-2xl border border-brand-sand/45 bg-white p-5 shadow-sm">
           <div>
             <h2 className="text-lg font-extrabold text-brand-navy">Waitlists</h2>
             <p className="mt-1 text-xs text-brand-taupe">
@@ -375,12 +419,8 @@ export default function ClassPlannerPage() {
                           canAct={student.can_register}
                           busy={busy}
                           onLeave={() => run(() => leaveWaitlist(c.waitlist_entry_id))}
-                          onAccept={() =>
-                            run(async () => {
-                              await acceptWaitlistOffer(c.waitlist_entry_id);
-                              setNotice(`${student.first_name} is registered for ${c.title}.`);
-                            })
-                          }
+                          price={classPrice(c, { funded: student.state_funded }).total}
+                          onAccept={() => acceptOffer(c)}
                         />
                       ))}
                     </div>
@@ -584,7 +624,7 @@ function WithdrawDialog({ group, studentName, busy, onClose, onConfirm }) {
 }
 
 // One waitlisted session: place in line (with Leave), or a seat offer (Accept / Decline).
-function WaitlistChip({ entry, label, canAct, busy, onLeave, onAccept }) {
+function WaitlistChip({ entry, label, canAct, busy, onLeave, onAccept, price = 0 }) {
   const [confirming, setConfirming] = useState(false);
   const prefix = label ? `${label} · ` : "";
 
@@ -617,10 +657,12 @@ function WaitlistChip({ entry, label, canAct, busy, onLeave, onAccept }) {
       : null;
     return (
       <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-brand-gold/30 px-2 py-0.5 text-[11px] font-bold text-brand-navy">
-        {prefix}Seat offered{expires && <span className="font-normal">· accept by {expires}</span>}
+        {prefix}Seat offered{expires && <span className="font-normal">· {price > 0 ? "accept and pay" : "accept"} by {expires}</span>}
         {canAct && (
           <>
-            <button type="button" disabled={busy} onClick={onAccept} className="rounded-full bg-brand-navy px-2 py-0.5 text-white">Accept</button>
+            <button type="button" disabled={busy} onClick={onAccept} className="rounded-full bg-brand-navy px-2 py-0.5 text-white">
+              {price > 0 ? `Accept & pay ${money(price)}` : "Accept"}
+            </button>
             <button type="button" disabled={busy} onClick={onLeave} className="underline">Decline</button>
           </>
         )}
@@ -659,8 +701,7 @@ function PageShell({ year, children }) {
       <header>
         <h1 className="text-2xl font-extrabold text-brand-navy">Registration</h1>
         <p className="mt-1 text-sm text-brand-taupe">
-          {year ? `${year} · ` : ""}Check your family's registration status, plan classes on the weekly schedule, and
-          register for the whole plan when registration opens. You can still register for single classes from the catalog.
+          {year ? `${year} · ` : ""}Check your family's registration status, plan classes on the weekly schedule, then check out everyone's classes together from the cart.
         </p>
       </header>
       {children}
@@ -908,10 +949,114 @@ function ExceptionLine({ exception, needed, offeringId, classProgram, busy, stud
   );
 }
 
+// ---------- family cart ----------
+// Every child's planned classes that are open for registration right now. Untick to leave one for later.
+function FamilyCart({ data, busy, onCheckout }) {
+  const [skipped, setSkipped] = useState(() => new Set()); // plan_item_ids left out this time
+
+  const groups = data.students
+    .filter((st) => st.can_register && st.registration_status?.eligible)
+    .map((st) => ({
+      student: st,
+      rows: st.plan
+        .filter((c) => c.registration_open_now !== false)
+        .map((c) => {
+          const needsException = c.age_eligible === false && c.exception?.status !== "approved";
+          const price = classPrice(c, { funded: st.state_funded }).total;
+          return { student: st, c, needsException, price };
+        }),
+    }))
+    .filter((g) => g.rows.length > 0);
+
+  if (groups.length === 0) return null;
+
+  const all = groups.flatMap((g) => g.rows);
+  const picked = all.filter((r) => !r.needsException && !skipped.has(r.c.plan_item_id));
+  const total = picked.reduce((sum, r) => sum + (r.c.is_full ? 0 : r.price), 0);
+
+  function toggle(id, on) {
+    setSkipped((cur) => {
+      const next = new Set(cur);
+      if (on) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <section id="cart" className="scroll-mt-24 rounded-2xl border border-brand-navy/25 bg-white shadow-sm">
+      <div className="flex items-center justify-between gap-3 border-b border-brand-sand/30 px-5 py-3">
+        <h2 className="flex items-center gap-2 text-lg font-extrabold text-brand-navy">
+          <ShoppingCart size={18} /> Cart
+          <span className="text-sm font-semibold text-brand-taupe">{picked.length} of {all.length}</span>
+        </h2>
+        <Link to="/classes" className="text-sm font-semibold text-brand-navy underline">Add more classes</Link>
+      </div>
+
+      <div className="divide-y divide-brand-sand/30">
+        {groups.map((g) => (
+          <div key={g.student.id} className="px-5 py-3">
+            <p className="mb-1 text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
+              {g.student.is_self ? "Me" : g.student.first_name}
+            </p>
+            <ul className="space-y-1">
+              {g.rows.map((r) => {
+                const on = !r.needsException && !skipped.has(r.c.plan_item_id);
+                return (
+                  <li key={r.c.plan_item_id}>
+                    <label className={`flex items-center gap-3 rounded-lg px-1 py-1 text-sm ${r.needsException ? "opacity-60" : "cursor-pointer hover:bg-brand-sand/10"}`}>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 shrink-0 accent-brand-navy"
+                        checked={on}
+                        disabled={r.needsException || busy}
+                        onChange={(e) => toggle(r.c.plan_item_id, e.target.checked)}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="font-semibold text-brand-navy">{r.c.title}</span>
+                        <span className="ml-2 text-xs text-brand-taupe">{periodLabel(r.c.offering_period)}</span>
+                        {r.needsException && <span className="block text-xs text-brand-taupe">Needs an approved exception first</span>}
+                        {!r.needsException && r.c.is_full && (
+                          <span className="block text-xs font-semibold text-brand-navy">
+                            {r.c.join_waitlist_if_full ? "Full · joins the waitlist (nothing to pay now)" : "Full · won't be registered"}
+                          </span>
+                        )}
+                      </span>
+                      <span className="w-20 shrink-0 text-right font-semibold text-brand-navy">
+                        {r.c.is_full ? "—" : r.price > 0 ? money(r.price) : "Free"}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-b-2xl border-t border-brand-sand/30 bg-brand-sand/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-brand-taupe">
+          Seats aren't held until you check out. Then they're held for 10 minutes while you pay.
+        </p>
+        <button
+          type="button"
+          disabled={busy || picked.length === 0}
+          onClick={() => onCheckout(picked)}
+          className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 !px-5 !py-2.5 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <ShoppingCart size={16} />}
+          {picked.length === 0 ? "Pick a class" : total > 0 ? `Check out ${money(total)}` : "Register"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Results({ results, onClose }) {
   const label = {
     enrolled: "Registered",
     held: "In line · added after registration closes if there's room",
+    awaiting_payment: "Seat held · waiting for payment",
     already_enrolled: "Already registered",
     waitlisted: "Waitlisted",
     full: "Full (not waitlisted)",
@@ -925,16 +1070,17 @@ function Results({ results, onClose }) {
       </div>
       {results.length === 0 && <p className="text-sm text-brand-taupe">There was nothing to register.</p>}
       <ul className="divide-y divide-brand-sand/40">
-        {results.map((r) => {
+        {results.map((r, i) => {
           const good = r.result === "enrolled" || r.result === "already_enrolled";
           return (
-            <li key={r.plan_item_id} className="py-2 text-sm">
+            <li key={r.plan_item_id ?? `${r.offering_id}-${i}`} className="py-2 text-sm">
               <span className="font-semibold text-brand-navy">{r.title}</span>
-              <span className={`ml-2 font-bold ${good ? "text-green-700" : r.result === "waitlisted" ? "text-brand-navy" : "text-red-700"}`}>
+              {r.student_name && <span className="ml-1 text-brand-taupe">· {r.student_name}</span>}
+              <span className={`ml-2 font-bold ${good ? "text-green-700" : ["waitlisted", "awaiting_payment", "held"].includes(r.result) ? "text-brand-navy" : "text-red-700"}`}>
                 {label[r.result] || r.result}
                 {r.result === "waitlisted" && r.waitlist_position ? ` (#${r.waitlist_position})` : ""}
               </span>
-              {!good && r.message && <p className="text-xs text-brand-taupe">{r.message}</p>}
+              {!good && r.result !== "awaiting_payment" && r.message && <p className="text-xs text-brand-taupe">{r.message}</p>}
               {r.schedule_conflicts?.length > 0 && (
                 <p className="text-xs text-red-700">Has a time conflict with another class.</p>
               )}

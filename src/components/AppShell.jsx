@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
+import ScrollToTop from "./ScrollToTop";
 import {
   Bell,
   BookOpen,
@@ -19,6 +20,7 @@ import { usePermissions } from "../contexts/PermissionContext";
 import { loadMyTeacherClasses } from "../data/teacherClasses";
 import { loadMyClassProposals } from "../data/classProposals";
 import TopBarUser from "./TopBarUser";
+import NotificationBell from "./NotificationBell";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: Home },
@@ -124,12 +126,7 @@ export default function AppShell() {
             />
           </div>
 
-          <button
-            className="focus-ring ml-auto rounded-lg p-2 text-brand-navy md:ml-0"
-            aria-label="Notifications"
-          >
-            <Bell size={20} />
-          </button>
+          <NotificationBell />
 
           <TopBarUser />
         </div>
@@ -154,6 +151,7 @@ export default function AppShell() {
         </aside>
 
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          <ScrollToTop />
           <Outlet />
         </main>
       </div>

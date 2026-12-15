@@ -96,3 +96,22 @@ export async function getPaymentsData() {
     payments: data?.payments ?? [],
   }
 }
+
+// Start a Stripe Checkout for the picked charges; returns the Stripe page to send the parent to.
+export async function startCheckout(chargeIds) {
+  const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+    body: { charge_ids: chargeIds, return_origin: window.location.origin },
+  })
+  if (error) {
+    let message = 'The payment could not be started. Please try again.'
+    try {
+      const body = await error.context?.json?.()
+      if (body?.error) message = body.error
+    } catch {
+      /* keep the general message */
+    }
+    throw new Error(message)
+  }
+  if (!data?.url) throw new Error('The payment could not be started. Please try again.')
+  return data.url
+}

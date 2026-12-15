@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@stripe/stripe-js": "^10.5.0",
     "@supabase/supabase-js": "^2.58.0",
     "@tiptap/extension-link": "^3.33.1",
     "@tiptap/markdown": "^3.33.1",

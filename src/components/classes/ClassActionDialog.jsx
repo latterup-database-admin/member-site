@@ -7,12 +7,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   Loader2,
+  ShoppingCart,
   X,
 } from "lucide-react";
 import { formatMeeting, periodLabel } from "../../data/classes";
-import { addToPlan, loadClassPlans, requestClassException } from "../../data/classPlans";
+import { addToPlan, loadClassPlans, requestClassException, setPlanItemWaitlist } from "../../data/classPlans";
 import { classPrice, priceText } from "../../lib/classPrice";
-import { registerStudentForOffering } from "../../data/registration";
 import { classesConflict, periodSort } from "./WeeklySchedule";
 
 // Guided flow: student → session(s) + what to do → confirm → results.
@@ -73,10 +73,11 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
   const [step, setStep] = useState(1);
   const [studentId, setStudentId] = useState(null);
   const [selected, setSelected] = useState([]);
-  const [action, setAction] = useState(null); // "register" | "plan"
+  const [action, setAction] = useState(null); // "register" (add to cart, registration open) | "plan"
   const [joinWaitlist, setJoinWaitlist] = useState(true);
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState(null);
+  const [cartCount, setCartCount] = useState(0); // classes in the family cart after adding
 
   const sessions = useMemo(
     () => [...offerings].sort((a, b) => periodSort(a.offeringPeriod, b.offeringPeriod)),
@@ -148,7 +149,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
   const selectable = (o) => {
     const s = sessionInfo[o.id];
     if (!s || s.registered || s.waitlisted) return false;
-    if (action === "register" && (!openNow(o) || s.ageBlocked)) return false;
+    if (action === "register" && (!openNow(o) || s.ageBlocked || s.inPlan)) return false;
     if (action === "plan" && (s.inPlan || !plannable(o))) return false;
     return true;
   };
@@ -182,20 +183,30 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
     setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   }
 
+  // Both choices put the class on the student's plan. While registration is open, the plan is the
+  // family cart: everything is checked out (and paid) together on the Registration page.
   async function submit() {
     setBusy(true);
     const out = [];
     for (const o of chosen) {
       try {
-        if (action === "plan") {
-          await addToPlan(student.id, o.id);
-          out.push({ offering: o, result: "saved" });
-        } else {
-          const r = await registerStudentForOffering({ studentId: student.id, offering: o, joinWaitlistIfFull: joinWaitlist });
-          out.push({ offering: o, ...r });
-        }
+        const planItemId = await addToPlan(student.id, o.id);
+        if (action === "register" && !joinWaitlist && planItemId) await setPlanItemWaitlist(planItemId, false);
+        out.push({ offering: o, result: "saved" });
       } catch (e) {
         out.push({ offering: o, result: "error", message: e.message });
+      }
+    }
+    if (action === "register") {
+      try {
+        const data = await loadClassPlans();
+        setCartCount(
+          (data?.students ?? [])
+            .filter((st) => st.can_register && st.registration_status?.eligible)
+            .reduce((n, st) => n + st.plan.filter((c) => c.registration_open_now !== false).length, 0),
+        );
+      } catch {
+        setCartCount(0);
       }
     }
     setResults(out);
@@ -276,16 +287,16 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                   checked={action === "register"}
                   disabled={!canRegisterNow || !anyOpenNow}
                   onChange={() => setAction("register")}
-                  title="Register now"
+                  title="Add to cart"
                   detail={
                     !canRegisterNow
                       ? student.registration_status?.blocking_reason || (student.is_self ? "Only a parent can register." : "Registration isn't open.")
                       : !anyOpenNow
                         ? "This class isn't part of the current registration period."
-                        : "Takes a seat right away (or a waitlist spot if it's full)."
+                        : "Keep browsing, then check out everything for the whole family at once."
                   }
                 />
-                <ActionOption
+                {!(canRegisterNow && anyOpenNow) && <ActionOption
                   checked={action === "plan"}
                   disabled={!anyPlannable}
                   onChange={() => setAction("plan")}
@@ -295,7 +306,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                       ? "See it on the weekly schedule and register later with the whole plan."
                       : "Registration is not available for this existing class."
                   }
-                />
+                />}
               </fieldset>
 
               <ExceptionBox
@@ -325,7 +336,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                         : action === "plan" && !plannable(o)
                           ? "Registration closed"
                           : s.inPlan
-                            ? "On plan"
+                            ? (action === "register" ? "In cart" : "On plan")
                             : null;
                   return (
                     <label key={o.id} className={`flex items-start gap-3 rounded-xl border p-3 ${can ? "cursor-pointer border-brand-sand/50 hover:border-brand-sky" : "border-brand-sand/30 bg-stone-50 opacity-70"} ${selected.includes(o.id) ? "!border-brand-navy bg-brand-sky/10" : ""}`}>
@@ -344,7 +355,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                           <span className="mt-0.5 flex items-start gap-1 text-xs font-semibold text-red-700">
                             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
                             {action === "register"
-                              ? "Needs an approved exception before registering. Request one above."
+                              ? "Needs an approved exception before it can go in the cart. Request one above."
                               : "Needs an exception. You can save it to the plan and request one above."}
                           </span>
                         )}
@@ -365,7 +376,7 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
           {step === 3 && student && (
             <>
               <h3 className="font-bold text-brand-navy">
-                {action === "register" ? "Register" : "Save to plan"} — {student.first_name}
+                {action === "register" ? "Add to cart" : "Save to plan"} — {student.first_name}
               </h3>
               <ul className="divide-y divide-brand-sand/40 rounded-xl border border-brand-sand/40">
                 {chosen.map((o) => (
@@ -380,17 +391,16 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
               </ul>
               {action === "register" && (
                 <>
-                  <p className="text-sm font-semibold text-brand-navy">Class fees: {money(total)}{funded && " (state-funded pricing)"}</p>
+                  <p className="text-sm font-semibold text-brand-navy">Adds {money(total)} to the cart{funded && " (state-funded pricing)"}</p>
                   {anyFull && (
                     <label className="flex items-center gap-2 text-sm text-brand-navy">
                       <input type="checkbox" checked={joinWaitlist} onChange={(e) => setJoinWaitlist(e.target.checked)} />
                       Join the waitlist for any session that's full
                     </label>
                   )}
-                  <p className="text-xs text-brand-taupe">Fees for registered classes are added to your account balance.</p>
-                  {chosen.some((o) => sessionInfo[o.id]?.inPlan) && (
-                    <p className="text-xs text-brand-taupe">Sessions on the plan come off it once they're registered or waitlisted.</p>
-                  )}
+                  <p className="text-xs text-brand-taupe">
+                    Seats aren't held yet. They're held for 10 minutes once you check out from the Registration page.
+                  </p>
                 </>
               )}
             </>
@@ -405,16 +415,17 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                   const label = {
                     enrolled: "Registered",
                     held: "In line · added after registration closes if there's room",
+                    awaiting_payment: "Seat held · waiting for payment",
                     already_enrolled: "Already registered",
                     waitlisted: `Waitlisted${r.waitlist_position ? ` (#${r.waitlist_position})` : ""}`,
                     full: "Full — not waitlisted",
-                    saved: "Saved to plan",
+                    saved: action === "register" ? "Added to cart" : "Saved to plan",
                     error: "Not completed",
                   }[r.result] || r.result;
                   return (
-                    <li key={r.offering.id} className="rounded-xl border border-brand-sand/40 p-3 text-sm">
-                      <span className="font-semibold text-brand-navy">{periodLabel(r.offering.offeringPeriod)}</span>
-                      <span className={`ml-2 inline-flex items-center gap-1 font-bold ${good ? "text-green-700" : r.result === "waitlisted" || r.result === "held" ? "text-brand-navy" : "text-red-700"}`}>
+                    <li key={r.offering?.id ?? "message"} className="rounded-xl border border-brand-sand/40 p-3 text-sm">
+                      {r.offering && <span className="font-semibold text-brand-navy">{periodLabel(r.offering.offeringPeriod)}</span>}
+                      <span className={`ml-2 inline-flex items-center gap-1 font-bold ${good ? "text-green-700" : ["waitlisted", "held", "awaiting_payment"].includes(r.result) ? "text-brand-navy" : "text-red-700"}`}>
                         {good && <CheckCircle2 size={14} />} {label}
                       </span>
                       {r.result === "error" && <p className="text-xs text-brand-taupe">{r.message}</p>}
@@ -423,12 +434,11 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
                   );
                 })}
               </ul>
-              <div className="flex flex-wrap gap-4 text-sm font-semibold text-brand-navy">
-                <Link to="/registration" className="underline">Open class planner</Link>
-                {results.some((r) => r.result === "enrolled" && Number(r.fee_amount) > 0) && (
-                  <Link to="/payments" className="underline">View payments</Link>
-                )}
-              </div>
+              {action !== "register" && (
+                <div className="flex flex-wrap gap-4 text-sm font-semibold text-brand-navy">
+                  <Link to="/registration" className="underline">Open class planner</Link>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -451,13 +461,23 @@ export default function ClassActionDialog({ course, offerings, onClose }) {
           )}
           {step === 3 && (
             <button type="button" className="btn-primary inline-flex items-center gap-2" disabled={busy} onClick={submit}>
-              {busy ? <Loader2 size={16} className="animate-spin" /> : action === "plan" ? <BookmarkPlus size={16} /> : <CheckCircle2 size={16} />}
+              {busy ? <Loader2 size={16} className="animate-spin" /> : action === "plan" ? <BookmarkPlus size={16} /> : <ShoppingCart size={16} />}
               {action === "plan"
                 ? `Save ${chosen.length > 1 ? `${chosen.length} sessions` : ""} to plan`.replace("  ", " ")
-                : `Register for ${chosen.length} session${chosen.length === 1 ? "" : "s"}`}
+                : "Add to cart"}
             </button>
           )}
-          {step === 4 && (
+          {step === 4 && action === "register" && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="btn-secondary" onClick={onClose}>Keep browsing</button>
+              {cartCount > 0 && (
+                <Link to="/registration#cart" className="btn-primary inline-flex items-center gap-2">
+                  <ShoppingCart size={16} /> Check out ({cartCount} {cartCount === 1 ? "class" : "classes"})
+                </Link>
+              )}
+            </div>
+          )}
+          {step === 4 && action !== "register" && (
             <button type="button" className="btn-secondary" onClick={onClose}>Done</button>
           )}
         </div>
