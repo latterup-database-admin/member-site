@@ -45,6 +45,8 @@ import PublicCatalogPage from "./pages/PublicCatalogPage";
 import AdminPublicCatalogPage from "./pages/AdminPublicCatalogPage";
 import AdminAccessPage from "./pages/AdminAccessPage";
 import AdminFinancePage from "./pages/AdminFinancePage";
+import PayLinkPage from "./pages/PayLinkPage";
+import NotFoundPage from "./pages/NotFoundPage";
 
 function ProtectedShell() {
   return (
@@ -63,6 +65,7 @@ export default function App() {
       <Route path="/apply" element={<ApplyPage />} />
       <Route path="/public/catalog" element={<PublicCatalogPage />} />
       <Route path="/f/:slug" element={<PublicFormPage />} />
+      <Route path="/pay/:token" element={<PayLinkPage />} />
       <Route path="/access-pending" element={<AccessPendingPage />} />
 
       <Route element={<ProtectedShell />}>
@@ -281,7 +284,7 @@ export default function App() {
       />
 
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

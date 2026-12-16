@@ -5,6 +5,8 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { loadMemberDirectory } from "../data/directory";
 import { Group, MemberRow } from "../components/directory/FamilyDetailDrawer";
+import BringAFriendCard from "../components/account/BringAFriendCard";
+import EmailSettingsCard from "../components/account/EmailSettingsCard";
 
 // Account & Family: update your own details and your family's address any time of year,
 // see who's in the family, and choose what other members see in the directory.
@@ -59,6 +61,8 @@ export default function AccountPage() {
         <div className="space-y-6">
           <ProfileCard me={me} onSaved={load} />
           <PrivacyCard me={me} household={household} onSaved={load} />
+          <EmailSettingsCard />
+          {household?.id && <BringAFriendCard householdId={household.id} />}
         </div>
         <div className="space-y-6">
           <FamilyCard household={household} members={members} onSaved={load} />

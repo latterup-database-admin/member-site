@@ -1,3 +1,4 @@
+import Logo from "../Logo";
 export const ORIENTATION_URL = "https://www.youtube.com/watch?v=tFb0fUmAtxM";
 export const INFOGRAPHIC_URL =
   "https://www.canva.com/design/DAFi7JATeXY/ZO957UWFqeA89NH7tAyvjg/view";
@@ -11,9 +12,7 @@ export function PublicShell({ eyebrow, title, intro, children }) {
   return (
     <div className="min-h-screen bg-[#f8f8f6] px-4 py-10">
       <div className="mx-auto max-w-2xl space-y-6">
-        <p className="brand-title text-2xl text-brand-navy">
-          LATTER <span className="text-brand-sky">UP</span>
-        </p>
+        <Logo className="h-16 sm:h-20" />
         <div>
           <p className="text-xs font-extrabold uppercase tracking-widest text-brand-junior">{eyebrow}</p>
           <h1 className="brand-title mt-2 text-3xl text-brand-navy">{title}</h1>
@@ -70,4 +69,3 @@ export function HelpList({ items }) {
     </ol>
   );
 }
-

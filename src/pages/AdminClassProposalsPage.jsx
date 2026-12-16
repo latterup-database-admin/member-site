@@ -23,6 +23,8 @@ import {
 import ProposalClassType from "../components/admin/ProposalClassType";
 import { loadAdminSchoolYearOptions } from "../data/adminMembershipEnrollment";
 import { formatClassMeetingRow } from "../lib/classTime";
+import ClassScheduleBoard from "../components/admin/ClassScheduleBoard";
+import ProposalScheduleCheck from "../components/admin/ProposalScheduleCheck";
 
 const WAITING = ["submitted", "under_review"];
 
@@ -93,6 +95,7 @@ function ClassProposalsSection() {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionId, setActionId] = useState(null);
+  const [view, setView] = useState("proposals"); // "proposals" | "schedule"
 
   async function refresh() {
     setError("");
@@ -196,7 +199,26 @@ function ClassProposalsSection() {
         </div>
       </header>
 
-      {otherYearsWaiting.length > 0 && (
+      <div role="tablist" aria-label="Class proposal views" className="flex gap-1 border-b border-brand-sand/40">
+        {[["proposals", "Proposals"], ["schedule", "Schedule"]].map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => setView(key)}
+            className={`focus-ring -mb-px rounded-t-xl border-b-2 px-4 py-2.5 text-sm font-extrabold transition ${
+              view === key ? "border-brand-navy text-brand-navy" : "border-transparent text-brand-taupe hover:text-brand-navy"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "schedule" && <ClassScheduleBoard schoolYearId={yearId} />}
+
+      {view === "proposals" && otherYearsWaiting.length > 0 && (
         <p className="rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-2.5 text-sm text-brand-navy">
           {otherYearsWaiting.length}{" "}
           {otherYearsWaiting.length === 1 ? "proposal is" : "proposals are"}{" "}
@@ -208,6 +230,7 @@ function ClassProposalsSection() {
         </p>
       )}
 
+      {view === "proposals" && <>
       <div className="flex flex-wrap gap-1 rounded-xl bg-brand-sand/15 p-1 sm:inline-flex">
         {FILTERS.map((f) => (
           <button
@@ -264,6 +287,7 @@ function ClassProposalsSection() {
           ))}
         </ul>
       )}
+      </>}
 
       {selectedProposal && (
         <ProposalDetailDrawer
@@ -273,6 +297,7 @@ function ClassProposalsSection() {
             setActionError("");
           }}
           canApprove={hasPermission("admin.classes.approve")}
+          onRefresh={refresh}
           acting={actionId === selectedProposal.id}
           actionError={actionError}
           onDecision={async (
@@ -410,6 +435,7 @@ function ProposalDetailDrawer({
   proposal,
   onClose,
   canApprove,
+  onRefresh,
   acting,
   actionError,
   onDecision,
@@ -582,6 +608,14 @@ function ProposalDetailDrawer({
           )}
 
           {/* Class details */}
+          <Block title="Schedule check">
+            <ProposalScheduleCheck
+              proposal={proposal}
+              canEdit={canApprove && ["submitted", "under_review", "revision_requested"].includes(proposal.status)}
+              onChanged={onRefresh}
+            />
+          </Block>
+
           <Block title="Class details">
             <dl className="grid gap-x-6 gap-y-3 rounded-2xl border border-brand-sand/40 bg-stone-50 p-4 text-sm sm:grid-cols-2">
               <Fact label={teacherNames.length > 1 ? "Teachers" : "Teacher"}>

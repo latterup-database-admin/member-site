@@ -32,6 +32,7 @@ import DuesSettings from "../components/admin/DuesSettings";
 import RefundDeadlineSettings from "../components/admin/RefundDeadlineSettings";
 import ClassPricingSettings from "../components/admin/ClassPricingSettings";
 import ClassSizeSettings from "../components/admin/ClassSizeSettings";
+import BlockedTimesSettings from "../components/admin/BlockedTimesSettings";
 
 async function loadKeyMeetings() {
   const { data, error } = await supabase.rpc(
@@ -2784,6 +2785,11 @@ export default function AdminSchoolYearSettingsPage() {
           />
           <ClassSizeSettings
             key={`sizes-${selectedYearId}`}
+            schoolYearId={selectedYearId}
+            canManage={canManage}
+          />
+          <BlockedTimesSettings
+            key={`blocked-${selectedYearId}`}
             schoolYearId={selectedYearId}
             canManage={canManage}
           />

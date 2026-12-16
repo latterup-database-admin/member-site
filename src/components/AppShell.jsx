@@ -21,6 +21,8 @@ import { loadMyTeacherClasses } from "../data/teacherClasses";
 import { loadMyClassProposals } from "../data/classProposals";
 import TopBarUser from "./TopBarUser";
 import NotificationBell from "./NotificationBell";
+import { PageErrorBoundary } from "./ErrorBoundary";
+import Logo from "./Logo";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: Home },
@@ -110,11 +112,8 @@ export default function AppShell() {
             <Menu />
           </button>
 
-          <NavLink
-            to="/dashboard"
-            className="brand-title text-xl text-brand-navy sm:text-2xl"
-          >
-            LATTER <span className="text-brand-sky">UP</span>
+          <NavLink to="/dashboard" aria-label="Latter UP home">
+            <Logo className="h-10 sm:h-12" />
           </NavLink>
 
           <div className="ml-auto hidden max-w-md flex-1 items-center rounded-lg border border-brand-sand/50 bg-stone-50 px-3 md:flex">
@@ -152,7 +151,9 @@ export default function AppShell() {
 
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
           <ScrollToTop />
-          <Outlet />
+          <PageErrorBoundary>
+            <Outlet />
+          </PageErrorBoundary>
         </main>
       </div>
 
@@ -165,9 +166,7 @@ export default function AppShell() {
           />
           <aside className="relative h-full w-[min(86vw,320px)] bg-white p-4 shadow-2xl">
             <div className="mb-6 flex items-center justify-between">
-              <span className="brand-title text-xl text-brand-navy">
-                LATTER <span className="text-brand-sky">UP</span>
-              </span>
+              <Logo className="h-10" />
               <button
                 className="focus-ring rounded-lg p-2 text-brand-navy"
                 onClick={() => setMobileOpen(false)}

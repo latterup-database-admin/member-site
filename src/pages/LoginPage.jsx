@@ -1,4 +1,5 @@
 import { Navigate } from "react-router-dom";
+import Logo from "../components/Logo";
 import { useAuth } from "../contexts/AuthContext";
 import GoogleOneTap from "../components/auth/GoogleOneTap";
 
@@ -54,6 +55,7 @@ export default function LoginPage() {
       <section className="flex items-center justify-center px-6 py-12 sm:px-10">
         <GoogleOneTap />
         <div className="w-full max-w-md rounded-2xl border border-brand-sand/45 bg-white p-7 shadow-sm sm:p-9">
+          <Logo className="mb-6 h-20 sm:h-24" />
           <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-brand-junior">
             Members Portal
           </p>

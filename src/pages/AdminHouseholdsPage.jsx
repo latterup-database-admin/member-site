@@ -382,7 +382,7 @@ function MemberRequests({ onChanged }) {
   return (
     <div className="space-y-4">
       <p className="max-w-3xl text-sm text-brand-taupe">
-        People families added during enrollment. Create their Latter UP account in Google Admin with the address shown, then approve: that makes them
+        New family members and bring-a-friend students that families added. Create their Latter UP account in Google Admin with the address shown, then approve: that makes them
         active and lets them sign in.
       </p>
       <div className="flex flex-wrap gap-1.5">
@@ -446,7 +446,9 @@ function RequestCard({ request: r, onDone }) {
   }
 
   const who =
-    r.relationship === "child"
+    r.relationship === "bring_a_friend"
+      ? `Bring-a-friend · ${r.member_type} · born ${formatBirthDate(r.birth_date)}${r.friend?.school_year ? ` · ${r.friend.school_year}` : ""}`
+      : r.relationship === "child"
       ? `Child · ${r.member_type} · born ${formatBirthDate(r.birth_date)}`
       : `Parent/guardian · manages account${
           r.birthday_month ? ` · birthday ${new Date(2000, r.birthday_month - 1, r.birthday_day).toLocaleDateString("en-US", { month: "long", day: "numeric" })}` : ""
@@ -467,6 +469,16 @@ function RequestCard({ request: r, onDone }) {
             {who}
             {r.personal_email && ` · ${r.personal_email}`}
           </p>
+          {r.friend && (
+            <p className="mt-0.5 text-sm text-brand-navy">
+              Parent: {r.friend.parent_name} · {r.friend.parent_email}
+              {r.friend.parent_phone ? ` · ${r.friend.parent_phone}` : ""}
+              <span className="text-brand-taupe">
+                {" "}· permission confirmed by {r.requested_by}
+                {r.friend.permission_confirmed_at ? ` on ${new Date(r.friend.permission_confirmed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}
+              </span>
+            </p>
+          )}
         </div>
         <StatusPill value={r.status} />
       </div>

@@ -13,6 +13,8 @@ import {
   Loader2,
   ShoppingCart,
   LockKeyhole,
+  Send,
+  X,
   Trash2,
 } from "lucide-react";
 import { periodLabel } from "../data/classes";
@@ -41,6 +43,9 @@ import {
 import { classPrice, priceText } from "../lib/classPrice";
 import { loadMyClassDiscounts, startRegistrationCheckout, startWaitlistCheckout } from "../data/registrationCheckout";
 import SeatHoldCheckout from "../components/payments/SeatHoldCheckout";
+import FriendPayLinks from "../components/payments/FriendPayLinks";
+import PayLinkShare from "../components/payments/PayLinkShare";
+import { startFriendPayLink } from "../data/payLinks";
 
 const money = (n) =>
   Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -58,6 +63,8 @@ export default function ClassPlannerPage() {
   const [notice, setNotice] = useState("");
   const [openClass, setOpenClass] = useState(null); // class shown in the details window
   const [checkout, setCheckout] = useState(null); // seats held while paying
+  const [newPayLink, setNewPayLink] = useState(null); // bring-a-friend link just made, to share
+  const [payLinksKey, setPayLinksKey] = useState(0);
   const [discounts, setDiscounts] = useState(() => new Map()); // "studentId:offeringId" → reason (e.g. Teacher's child)
 
   async function refresh() {
@@ -192,6 +199,27 @@ export default function ClassPlannerPage() {
     });
   }
 
+  // Bring-a-friend: hold the friend's classes 24 hours and make a link their own parent pays from.
+  function sendPayLink(rows) {
+    run(async () => {
+      const res = await startFriendPayLink(
+        rows.map(({ student: st, c }) => ({
+          student_id: st.id,
+          offering_id: c.class_offering_id,
+          join_waitlist: Boolean(c.join_waitlist_if_full),
+        })),
+      );
+      setResults(
+        (res?.results ?? []).map((r) => {
+          const row = rows.find((x) => x.c.class_offering_id === r.offering_id);
+          return { ...r, title: row?.c.title, student_name: row?.student.first_name };
+        }),
+      );
+      if (res?.link) setNewPayLink(res.link);
+      setPayLinksKey((k) => k + 1);
+    });
+  }
+
   // Accept & pay for a waitlist seat offer.
   function acceptOffer(entry) {
     run(async () => {
@@ -222,7 +250,9 @@ export default function ClassPlannerPage() {
     <PageShell year={data.school_year?.name}>
       <RegistrationStatus data={data} />
 
-      <FamilyCart data={data} busy={busy} discounts={discounts} onCheckout={checkoutCart} />
+      <FriendPayLinks reloadKey={payLinksKey} onChanged={() => refresh().catch(() => {})} />
+      <FamilyCart data={data} busy={busy} discounts={discounts} onCheckout={checkoutCart} onPayLink={sendPayLink} />
+      {newPayLink && <PayLinkCreated link={newPayLink} onClose={() => setNewPayLink(null)} />}
       {results && <Results results={results} onClose={() => setResults(null)} />}
       {checkout && <SeatHoldCheckout checkout={checkout} onFinish={finishCheckout} fromPlan={!checkout.waitlistTitle} />}
 
@@ -955,11 +985,11 @@ function ExceptionLine({ exception, needed, offeringId, classProgram, busy, stud
 
 // ---------- family cart ----------
 // Every child's planned classes that are open for registration right now. Untick to leave one for later.
-function FamilyCart({ data, busy, discounts, onCheckout }) {
+function FamilyCart({ data, busy, discounts, onCheckout, onPayLink }) {
   const [skipped, setSkipped] = useState(() => new Set()); // plan_item_ids left out this time
 
   const groups = data.students
-    .filter((st) => st.can_register && st.registration_status?.eligible)
+    .filter((st) => (st.can_register || st.can_send_pay_link) && st.registration_status?.eligible)
     .map((st) => ({
       student: st,
       rows: st.plan
@@ -976,8 +1006,13 @@ function FamilyCart({ data, busy, discounts, onCheckout }) {
   if (groups.length === 0) return null;
 
   const all = groups.flatMap((g) => g.rows);
-  const picked = all.filter((r) => !r.needsException && !skipped.has(r.c.plan_item_id));
+  const isOn = (r) => !r.needsException && !skipped.has(r.c.plan_item_id);
+  // Bring-a-friend students are paid for by their own parent, through a pay link.
+  const friendGroups = groups.filter((g) => g.student.is_bring_a_friend);
+  const familyRows = groups.filter((g) => !g.student.is_bring_a_friend).flatMap((g) => g.rows);
+  const picked = familyRows.filter(isOn);
   const total = picked.reduce((sum, r) => sum + (r.c.is_full ? 0 : r.price), 0);
+  const pickedAll = all.filter(isOn);
 
   function toggle(id, on) {
     setSkipped((cur) => {
@@ -993,7 +1028,7 @@ function FamilyCart({ data, busy, discounts, onCheckout }) {
       <div className="flex items-center justify-between gap-3 border-b border-brand-sand/30 px-5 py-3">
         <h2 className="flex items-center gap-2 text-lg font-extrabold text-brand-navy">
           <ShoppingCart size={18} /> Cart
-          <span className="text-sm font-semibold text-brand-taupe">{picked.length} of {all.length}</span>
+          <span className="text-sm font-semibold text-brand-taupe">{pickedAll.length} of {all.length}</span>
         </h2>
         <Link to="/classes" className="text-sm font-semibold text-brand-navy underline">Add more classes</Link>
       </div>
@@ -1003,6 +1038,7 @@ function FamilyCart({ data, busy, discounts, onCheckout }) {
           <div key={g.student.id} className="px-5 py-3">
             <p className="mb-1 text-xs font-extrabold uppercase tracking-wide text-brand-taupe">
               {g.student.is_self ? "Me" : g.student.first_name}
+              {g.student.is_bring_a_friend && <span className="ml-2 normal-case tracking-normal text-brand-gold">Bring A Friend · their parent pays</span>}
             </p>
             <ul className="space-y-1">
               {g.rows.map((r) => {
@@ -1038,10 +1074,31 @@ function FamilyCart({ data, busy, discounts, onCheckout }) {
                 );
               })}
             </ul>
+            {g.student.is_bring_a_friend && (() => {
+              const on = g.rows.filter(isOn);
+              const sum = on.reduce((t, r) => t + (r.c.is_full ? 0 : r.price), 0);
+              return (
+                <div className="mt-2 flex flex-col gap-2 rounded-xl bg-brand-gold/10 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-brand-taupe">
+                    Seats are held 24 hours while {g.student.first_name}'s parent pays from a link you send them.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={busy || on.length === 0}
+                    onClick={() => onPayLink(on)}
+                    className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2 !px-4 !py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                    {on.length === 0 ? "Pick a class" : sum > 0 ? `Send pay link · ${money(sum)}` : "Register"}
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         ))}
       </div>
 
+      {familyRows.length > 0 && (
       <div className="flex flex-col gap-3 rounded-b-2xl border-t border-brand-sand/30 bg-brand-sand/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-brand-taupe">
           Seats aren't held until you begin checkout. Then they're held for 10 minutes while you pay.
@@ -1056,7 +1113,29 @@ function FamilyCart({ data, busy, discounts, onCheckout }) {
           {picked.length === 0 ? "Pick a class" : total > 0 ? `Check out ${money(total)}` : "Register"}
         </button>
       </div>
+      )}
     </section>
+  );
+}
+
+function PayLinkCreated({ link, onClose }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-navy/30 p-4" role="dialog" aria-modal="true" aria-label="Send the pay link">
+      <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-lg font-extrabold text-brand-navy">Send this to {link.parent_name || `${link.student_name}'s parent`}</h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="rounded p-1 text-brand-taupe hover:bg-brand-sand/20"><X size={18} /></button>
+        </div>
+        <p className="mt-1 text-sm text-brand-taupe">
+          {link.student_name}'s seats are held for 24 hours ({money(link.total)}). Their parent opens the link and pays with a card; no account needed.
+        </p>
+        <div className="mt-3"><PayLinkShare link={link} /></div>
+        <p className="mt-3 text-xs text-brand-taupe">You can share it again or cancel it from "Waiting for a parent to pay" on this page.</p>
+        <div className="mt-4 text-right">
+          <button type="button" onClick={onClose} className="btn-secondary !px-4 !py-2 text-sm">Done</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1065,6 +1144,7 @@ function Results({ results, onClose }) {
     enrolled: "Registered",
     held: "In line · added after registration closes if there's room",
     awaiting_payment: "Seat held · waiting for payment",
+    awaiting_parent_payment: "Seat held 24 hours · waiting for their parent to pay",
     already_enrolled: "Already registered",
     waitlisted: "Waitlisted",
     full: "Full (not waitlisted)",
