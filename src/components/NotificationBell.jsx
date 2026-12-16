@@ -131,7 +131,7 @@ export default function NotificationBell() {
                         <span className={`text-sm leading-snug ${item.read ? "font-semibold text-brand-navy/80" : "font-extrabold text-brand-navy"}`}>{item.title}</span>
                         <span className="shrink-0 text-[11px] font-semibold text-brand-taupe/80">{timeAgo(item.created_at)}</span>
                       </span>
-                      {item.body && <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-brand-taupe">{item.body}</span>}
+                      {item.body && <span className="mt-0.5 line-clamp-3 block whitespace-pre-line text-xs leading-snug text-brand-taupe">{item.body}</span>}
                     </span>
                   </button>
                   <button

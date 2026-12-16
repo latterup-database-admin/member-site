@@ -11,6 +11,7 @@ import {
   HandHeart,
   KeyRound,
   ListChecks,
+  Mail,
   Megaphone,
   Settings,
   UserPlus,
@@ -54,6 +55,7 @@ const GROUPS = [
     cards: [
       { key: "announcements", title: "Announcements", description: "The dashboard carousel: this week's slides, the AI prompt and custom slides.", permission: "admin.announcements.manage", icon: Megaphone, to: "/admin/announcements" },
       { key: "forms", title: "Forms", description: "Build forms for members, families and students, and see responses.", permission: "admin.forms.build", icon: FileText, to: "/admin/forms" },
+      { key: "emails", title: "Emails", description: "What the site's automatic emails say, and a log of what's been sent.", permission: "admin.settings.view", icon: Mail, to: "/admin/emails" },
     ],
   },
   {

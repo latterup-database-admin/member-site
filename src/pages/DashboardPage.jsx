@@ -120,14 +120,14 @@ export default function DashboardPage() {
 
       <ImportantLinks />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(290px,.75fr)]">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(290px,.75fr)]">
+        <div className="min-w-0 space-y-6">
           <AnnouncementCarousel />
 
           <StudentSchedules />
         </div>
 
-        <aside className="space-y-6">
+        <aside className="min-w-0 space-y-6">
           <div>
             <EnrollmentCard householdId={data?.household?.id} />
 
