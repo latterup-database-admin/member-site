@@ -229,6 +229,7 @@ const SAMPLE = {
   contribution: "Teaching: Earth Science", family: "Cardon Family", teacher: "Erika Cardon",
   classes: "Abby: Story Time (Spring 1)\nLily: Modern Manners (Spring 1), Earth Science (Spring)", count: "3",
   deadline: "Thursday, Jan 8 at 9:00 PM Central", parent: "Pat Lee", due_date: "January 15", students: "Lily, Abby",
+  subject: "Can't find the waitlist", message: "It's on the Registration page, under Waitlists.",
 };
 const fillSample = (t) => String(t ?? "").replace(/\{(\w+)\}/g, (m, k) => SAMPLE[k] ?? m);
 

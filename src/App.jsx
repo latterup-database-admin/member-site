@@ -48,6 +48,8 @@ import AdminFinancePage from "./pages/AdminFinancePage";
 import PayLinkPage from "./pages/PayLinkPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import AdminEmailsPage from "./pages/AdminEmailsPage";
+import AdminSupportPage from "./pages/AdminSupportPage";
+import HelpPage from "./pages/HelpPage";
 
 function ProtectedShell() {
   return (
@@ -97,6 +99,14 @@ export default function App() {
           element={
             <AdminRoute>
               <AdminEmailsPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/support"
+          element={
+            <AdminRoute>
+              <AdminSupportPage />
             </AdminRoute>
           }
         />
@@ -265,6 +275,7 @@ export default function App() {
         />
         <Route path="/directory" element={<DirectoryPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/help" element={<HelpPage />} />
         <Route path="/forms" element={<FormsPage />} />
         <Route path="/forms/:slug" element={<FormFillPage />} />
         <Route

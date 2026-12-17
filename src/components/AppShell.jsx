@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import ScrollToTop from "./ScrollToTop";
 import {
   Bell,
@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CreditCard,
   HandHeart,
+  LifeBuoy,
   Home,
   GraduationCap,
   Menu,
@@ -23,6 +24,28 @@ import TopBarUser from "./TopBarUser";
 import NotificationBell from "./NotificationBell";
 import { PageErrorBoundary } from "./ErrorBoundary";
 import Logo from "./Logo";
+
+// "Need help?" box: opens the Help page, remembering which page they came from
+// (it's sent along if they ask a person, so support can see where they were).
+function HelpBox({ onClick }) {
+  const location = useLocation();
+  const from = location.pathname === "/help" ? null : location.pathname + location.search;
+  return (
+    <Link
+      to={from ? `/help?from=${encodeURIComponent(from)}` : "/help"}
+      onClick={onClick}
+      className="focus-ring group mt-8 block rounded-xl border border-brand-sand/45 bg-brand-sand/10 p-4 transition hover:border-brand-sky/60 hover:bg-brand-sky/10"
+    >
+      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-junior">
+        <LifeBuoy size={14} /> Need help?
+      </p>
+      <p className="mt-1 text-sm font-semibold text-brand-navy">Help & Support</p>
+      <p className="mt-1 text-xs leading-relaxed text-brand-taupe">
+        Search answers to common questions, or ask a person.
+      </p>
+    </Link>
+  );
+}
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: Home },
@@ -70,6 +93,8 @@ function NavItems({ closeMenu, isAdmin, hasTeacherClasses }) {
 
 export default function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const navigate = useNavigate();
   const [hasTeacherClasses, setHasTeacherClasses] = useState(false);
   const { portalContext, signOut } = useAuth();
   const { isAdmin } = usePermissions();
@@ -116,14 +141,27 @@ export default function AppShell() {
             <Logo className="h-10 sm:h-12" />
           </NavLink>
 
-          <div className="ml-auto hidden max-w-md flex-1 items-center rounded-lg border border-brand-sand/50 bg-stone-50 px-3 md:flex">
+          {/* Searches the Help page's answers */}
+          <form
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = search.trim();
+              navigate(q ? `/help?q=${encodeURIComponent(q)}` : "/help");
+              setSearch("");
+            }}
+            className="ml-auto hidden max-w-md flex-1 items-center rounded-lg border border-brand-sand/50 bg-stone-50 px-3 focus-within:border-brand-sky md:flex"
+          >
             <Search size={17} className="text-brand-taupe/70" />
             <input
               type="search"
-              placeholder="Search portal"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search help (e.g. how do I drop a class)"
+              aria-label="Search help"
               className="w-full bg-transparent px-3 py-2 text-sm text-brand-navy outline-none placeholder:text-brand-taupe/60"
             />
-          </div>
+          </form>
 
           <NotificationBell />
 
@@ -136,17 +174,7 @@ export default function AppShell() {
           <nav className="space-y-1">
             <NavItems isAdmin={isAdmin} hasTeacherClasses={hasTeacherClasses} />
           </nav>
-          <div className="mt-8 rounded-xl border border-brand-sand/45 bg-brand-sand/10 p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-junior">
-              Need help?
-            </p>
-            <p className="mt-1 text-sm font-semibold text-brand-navy">
-              Member Support
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-brand-taupe">
-              Portal support and FAQs will live here.
-            </p>
-          </div>
+          <HelpBox />
         </aside>
 
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
@@ -182,6 +210,7 @@ export default function AppShell() {
                 hasTeacherClasses={hasTeacherClasses}
               />
             </nav>
+            <HelpBox onClick={() => setMobileOpen(false)} />
           </aside>
         </div>
       )}

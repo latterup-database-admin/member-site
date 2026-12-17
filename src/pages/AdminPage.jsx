@@ -10,6 +10,7 @@ import {
   GraduationCap,
   HandHeart,
   KeyRound,
+  LifeBuoy,
   ListChecks,
   Mail,
   Megaphone,
@@ -26,6 +27,7 @@ import { loadAdminRegistrationOverview } from "../data/adminRegistration";
 import { loadAdminRefunds } from "../data/adminFinance";
 import { loadAdmissionCases } from "../data/adminAdmissions";
 import { loadHouseholdMemberRequests } from "../data/adminMembershipEnrollment";
+import { loadSupportOpenCount } from "../data/help";
 
 // Admin home: every card opens a page. Cards with something waiting show a gold count.
 // "Coming soon" cards are areas not built yet; they aren't clickable.
@@ -58,6 +60,7 @@ const GROUPS = [
       { key: "announcements", title: "Announcements", description: "The dashboard carousel: this week's slides, the AI prompt and custom slides.", permission: "admin.announcements.manage", icon: Megaphone, to: "/admin/announcements" },
       { key: "forms", title: "Forms", description: "Build forms for members, families and students, and see responses.", permission: "admin.forms.build", icon: FileText, to: "/admin/forms" },
       { key: "emails", title: "Emails", description: "What the site's automatic emails say, and a log of what's been sent.", permission: "admin.settings.view", icon: Mail, to: "/admin/emails" },
+      { key: "support", title: "Support", description: "Members' questions from the Help page, and the Help page's answers.", permission: "admin.support.view", icon: LifeBuoy, to: "/admin/support", count: "support", countLabel: "waiting" },
     ],
   },
   {
@@ -167,6 +170,7 @@ function useWaitingCounts(hasPermission) {
   const canFinance = hasPermission("admin.finance.view");
   const canAdmissions = hasPermission("admin.admissions.view");
   const canMembers = hasPermission("admin.members.view");
+  const canSupport = hasPermission("admin.support.view");
   const [counts, setCounts] = useState({});
 
   useEffect(() => {
@@ -196,10 +200,14 @@ function useWaitingCounts(hasPermission) {
       loadHouseholdMemberRequests("pending")
         .then((rows) => set("members", rows?.length ?? 0))
         .catch(() => {});
+    if (canSupport)
+      loadSupportOpenCount()
+        .then((n) => set("support", n ?? 0))
+        .catch(() => {});
     return () => {
       active = false;
     };
-  }, [canClasses, canContributions, canRegistration, canFinance, canAdmissions, canMembers]);
+  }, [canClasses, canContributions, canRegistration, canFinance, canAdmissions, canMembers, canSupport]);
 
   return counts;
 }
