@@ -27,6 +27,16 @@ const devPortalContext = {
   ],
 };
 
+// Passes the signed-in member to the feedback widget.
+// Retries briefly in case the widget script hasn't finished loading yet.
+function updateFeedbackWidget(options, tries = 0) {
+  if (window.FeedbackKit?.update) {
+    window.FeedbackKit.update(options);
+  } else if (tries < 50) {
+    setTimeout(() => updateFeedbackWidget(options, tries + 1), 200);
+  }
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(
     isDevPreview ? { user: { id: "preview-auth-user" } } : null,
@@ -111,6 +121,35 @@ export function AuthProvider({ children }) {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+    // Tell the feedback widget who's signed in (or that nobody is).
+  useEffect(() => {
+    const user = session?.user;
+    const person = portalContext?.person;
+
+    if (!user) {
+      updateFeedbackWidget({ user: undefined, metadata: {} });
+      return;
+    }
+
+    const name = person
+      ? [person.preferred_name || person.first_name, person.last_name].filter(Boolean).join(" ")
+      : user.user_metadata?.full_name;
+
+    updateFeedbackWidget({
+      user: {
+        id: person?.id ?? user.id, // your member ID, so you can look them up in your portal
+        email: user.email,
+        name,
+      },
+      metadata: {
+        authUserId: user.id,
+        roles: portalContext?.roles,
+        households: portalContext?.households?.map((h) => h.family_name),
+        devPreview: isDevPreview || undefined,
+      },
+    });
+  }, [session, portalContext]);
 
   async function signInWithGoogle() {
     if (isDevPreview) return;

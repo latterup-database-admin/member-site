@@ -24,6 +24,8 @@ import { loadAdminClassProposals } from "../data/adminClassProposals";
 import { loadAdminContributionApplications } from "../data/adminContributionApplications";
 import { loadAdminRegistrationOverview } from "../data/adminRegistration";
 import { loadAdminRefunds } from "../data/adminFinance";
+import { loadAdmissionCases } from "../data/adminAdmissions";
+import { loadHouseholdMemberRequests } from "../data/adminMembershipEnrollment";
 
 // Admin home: every card opens a page. Cards with something waiting show a gold count.
 // "Coming soon" cards are areas not built yet; they aren't clickable.
@@ -31,8 +33,8 @@ const GROUPS = [
   {
     title: "People & membership",
     cards: [
-      { key: "admissions", title: "Admissions", description: "Prospective families, applications, board decisions and onboarding.", permission: "admin.admissions.view", icon: UserPlus, to: "/admin/admissions" },
-      { key: "members", title: "Members & Families", description: "Households, people and member requests.", permission: "admin.members.view", icon: Users, to: "/admin/households" },
+      { key: "admissions", title: "Admissions", description: "Prospective families, applications, board decisions and onboarding.", permission: "admin.admissions.view", icon: UserPlus, to: "/admin/admissions", count: "admissions", countLabel: "in progress" },
+      { key: "members", title: "Members & Families", description: "Households, people and member requests.", permission: "admin.members.view", icon: Users, to: "/admin/households", count: "members", countLabel: "to approve", countTo: "/admin/households?tab=requests" },
       { key: "enrollment", title: "Annual Enrollment", description: "Re-enrollment progress, annual meeting attendance and annual feedback.", permission: "admin.members.view", icon: ClipboardCheck, to: "/admin/membership-enrollment" },
     ],
   },
@@ -82,6 +84,8 @@ const GROUPS = [
 ];
 
 const WAITING = ["submitted", "under_review"];
+// Admissions families still moving through the steps (everything but finished cases).
+const ADMISSIONS_CLOSED = ["denied", "withdrawn", "converted"];
 
 export default function AdminPage() {
   const { hasPermission } = usePermissions();
@@ -161,6 +165,8 @@ function useWaitingCounts(hasPermission) {
   const canContributions = hasPermission("admin.contributions.view");
   const canRegistration = hasPermission("admin.registration.view");
   const canFinance = hasPermission("admin.finance.view");
+  const canAdmissions = hasPermission("admin.admissions.view");
+  const canMembers = hasPermission("admin.members.view");
   const [counts, setCounts] = useState({});
 
   useEffect(() => {
@@ -182,10 +188,18 @@ function useWaitingCounts(hasPermission) {
       loadAdminRefunds("open")
         .then((rows) => set("refunds", rows?.length ?? 0))
         .catch(() => {});
+    if (canAdmissions)
+      loadAdmissionCases()
+        .then((rows) => set("admissions", (rows ?? []).filter((c) => !ADMISSIONS_CLOSED.includes(c.status)).length))
+        .catch(() => {});
+    if (canMembers)
+      loadHouseholdMemberRequests("pending")
+        .then((rows) => set("members", rows?.length ?? 0))
+        .catch(() => {});
     return () => {
       active = false;
     };
-  }, [canClasses, canContributions, canRegistration, canFinance]);
+  }, [canClasses, canContributions, canRegistration, canFinance, canAdmissions, canMembers]);
 
   return counts;
 }
