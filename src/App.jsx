@@ -49,6 +49,7 @@ import PayLinkPage from "./pages/PayLinkPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import AdminEmailsPage from "./pages/AdminEmailsPage";
 import AdminSupportPage from "./pages/AdminSupportPage";
+import AdminClassFillPage from "./pages/AdminClassFillPage";
 import HelpPage from "./pages/HelpPage";
 
 function ProtectedShell() {
@@ -107,6 +108,14 @@ export default function App() {
           element={
             <AdminRoute>
               <AdminSupportPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="/admin/class-fill"
+          element={
+            <AdminRoute>
+              <AdminClassFillPage />
             </AdminRoute>
           }
         />

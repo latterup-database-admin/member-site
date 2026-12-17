@@ -9,6 +9,7 @@ import {
   FileText,
   GraduationCap,
   HandHeart,
+  BarChart3,
   KeyRound,
   LifeBuoy,
   ListChecks,
@@ -28,6 +29,7 @@ import { loadAdminRefunds } from "../data/adminFinance";
 import { loadAdmissionCases } from "../data/adminAdmissions";
 import { loadHouseholdMemberRequests } from "../data/adminMembershipEnrollment";
 import { loadSupportOpenCount } from "../data/help";
+import KeyNumbers from "../components/admin/KeyNumbers";
 
 // Admin home: every card opens a page. Cards with something waiting show a gold count.
 // "Coming soon" cards are areas not built yet; they aren't clickable.
@@ -45,6 +47,7 @@ const GROUPS = [
     cards: [
       { key: "classes", title: "Classes", description: "Class proposals and the public catalog for latterup.org.", permission: "admin.classes.view", icon: GraduationCap, to: "/admin/classes/proposals", count: "classes", countLabel: "to review" },
       { key: "registration", title: "Registration", description: "Registration periods (and which year-long classes open in spring), eligibility exceptions, waitlists and state-funded students.", permission: "admin.registration.view", icon: ClipboardList, to: "/admin/registration", count: "exceptions", countLabel: "waiting", countTo: "/admin/registration?tab=exceptions" },
+      { key: "class-fill", title: "Class fill", description: "How full every class is: open seats, full classes, waitlists and Youth classes under 10 students.", permission: "admin.registration.view", icon: BarChart3, to: "/admin/class-fill" },
     ],
   },
   {
@@ -101,6 +104,8 @@ export default function AdminPage() {
       <header>
         <h1 className="brand-title text-3xl text-brand-navy">Admin</h1>
       </header>
+
+      {hasPermission("admin.overview.view") && <KeyNumbers />}
 
       {groups.length === 0 ? (
         <p className="rounded-2xl border border-brand-sand/40 bg-white p-6 text-sm text-brand-taupe shadow-sm">You don't have access to any admin areas.</p>
